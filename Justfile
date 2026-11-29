@@ -6,7 +6,7 @@
 #   just mujoco viewer          # 01: MuJoCo physics + MuJoCo viewer
 #   just bevy live              # 02: MuJoCo physics + Bevy renderer
 #   just gazebo run             # 03: DART physics + Ogre2 (gz sim GUI)
-#   just unreal run             # 04: DART physics + Unreal (see 04-gazebo-unreal/Justfile)
+#   just unreal scene=render-only  # 04: DART physics + Unreal, scene matched|render-only|physics-only
 #   just isaac run              # 05: PhysX + RTX
 #   just mujoco                 # with no recipe: list that demo's recipes
 #
@@ -34,9 +34,19 @@ bevy *args:
 gazebo *args:
     cd 03-gazebo && just {{args}}
 
-# 04 Gazebo DART physics + Unreal renderer (swap #2, asset-correspondence modes)
+#   just unreal                          -> live talk, scene=matched, overview camera
+#   just unreal scene=render-only        -> or: just unreal render-only closeup
+#   just unreal verify physics-only      -> any other word is passed through as a 04 recipe
+# 04 Gazebo DART + Unreal renderer (swap #2); scene=matched|render-only|physics-only
 unreal *args:
-    cd 04-gazebo-unreal && just {{args}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd 04-gazebo-unreal
+    set -- {{args}}
+    case "${1:-}" in
+      ""|scene=*|matched|render-only|physics-only|camera=*|overview|closeup) exec just run "$@" ;;
+      *) exec just "$@" ;;
+    esac
 
 # 05 Isaac Sim: PhysX + RTX
 isaac *args:
@@ -55,24 +65,32 @@ verify-all:
     #!/usr/bin/env bash
     set -uo pipefail
     status=0
-    for demo in mujoco bevy gazebo unreal isaac; do
+    for demo in mujoco bevy gazebo isaac; do
       echo "=== $demo"
       just "$demo" verify || { echo "FAIL: $demo"; status=1; }
     done
+    echo "=== unreal (3 scene modes)"
+    (cd 04-gazebo-unreal && just verify-all) || { echo "FAIL: unreal"; status=1; }
+    just compare || status=1
     exit $status
 
-# overlay every run.csv that exists -> out/compare/compare.png
+# overlay the physics logs (01, 03, 04-matched, 05) -> out/compare/compare.png + summary.md
 compare *csvs="":
     #!/usr/bin/env bash
     set -euo pipefail
-    csvs="{{csvs}}"
-    if [[ -z "$csvs" ]]; then
-      csvs=$(ls {{out}}/01-mujoco/run.csv {{out}}/03-gazebo/run.csv \
-                {{out}}/04-gazebo-unreal/matched/run.csv {{out}}/05-isaac/run.csv 2>/dev/null | tr '\n' ' ')
-    fi
-    [[ -n "$csvs" ]] || { echo "no run.csv yet; run 'just verify-all' first" >&2; exit 1; }
     mkdir -p {{out}}/compare
-    uv run tools/compare.py $csvs -o {{out}}/compare/compare.png
+    if [[ -n "{{csvs}}" ]]; then
+      exec uv run tools/compare.py {{csvs}} -o {{out}}/compare/compare.png --md {{out}}/compare/summary.md
+    fi
+    files=(); labels=()
+    add() { [[ -f "$1" ]] && { files+=("$1"); labels+=("$2"); } || echo "skip (missing): $1" >&2; }
+    add {{out}}/01-mujoco/run.csv             "01 MuJoCo"
+    add {{out}}/03-gazebo/run.csv             "03 Gazebo-DART"
+    add {{out}}/04-gazebo-unreal/matched/run.csv "04 DART->Unreal"
+    add {{out}}/05-isaac/run.csv              "05 Isaac-PhysX"
+    (( ${#files[@]} )) || { echo "no run.csv yet; run 'just verify-all' first" >&2; exit 1; }
+    uv run tools/compare.py "${files[@]}" --labels "${labels[@]}" \
+        -o {{out}}/compare/compare.png --md {{out}}/compare/summary.md
 
 # replay the committed link-pose-v1 recording to a renderer (no physics anywhere)
 replay target="127.0.0.1:15700":

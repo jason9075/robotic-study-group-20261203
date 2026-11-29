@@ -66,6 +66,15 @@ def yaw_mod90(qw, qx, qy, qz) -> float:
     return math.degrees((yaw + math.pi / 4) % (math.pi / 2) - math.pi / 4)
 
 
+def joint_rms(run, traj) -> list[float]:
+    """Per-joint RMS of measured - target over the whole run (all 6 joints, gripper included)."""
+    if traj is None:
+        return [float("nan")] * len(JOINTS)
+    tt, qq = traj
+    return [float(np.sqrt(np.nanmean((run[j] - np.interp(run["t"], tt, qq[:, i])) ** 2)))
+            for i, j in enumerate(JOINTS)]
+
+
 def tracking_rms(run, traj) -> float:
     """RMS over arm joints (gripper excluded: it is blocked by the cube on purpose) of measured - target."""
     if traj is None:
@@ -87,6 +96,7 @@ def main() -> int:
     ap.add_argument("--scene", type=Path, default=ROOT / "common/scene.yaml")
     ap.add_argument("--trajectory", type=Path, default=ROOT / "common/trajectory.yaml")
     ap.add_argument("--title", default="SO-101 pick-and-place: engine comparison")
+    ap.add_argument("--md", type=Path, help="also write the tables as a markdown file")
     args = ap.parse_args()
 
     runs = [load_csv(p) for p in args.csv]
@@ -173,7 +183,7 @@ def main() -> int:
         yaw = yaw_mod90(r["cube_qw"][-1], r["cube_qx"][-1], r["cube_qy"][-1], r["cube_qz"][-1])
         ok = "NO CUBE" if math.isnan(err) else ("PASS" if err <= tol else "FAIL")
         rows.append([lab, f"{x:.4f}", f"{y:.4f}", f"{z:.4f}", f"{err*1000:.1f}", f"{yaw:+.1f}",
-                     f"{(np.nanmax(r['cube_z']) if np.isfinite(r['cube_z']).any() else float('nan')):.3f}", f"{tracking_rms(r, traj):.4f}", ok])
+                     f"{(np.nanmax(r['cube_z']) if np.isfinite(r['cube_z']).any() else float('nan')):.3f}", f"{tracking_rms(r, traj):.5f}", ok])
     ax = fig.add_subplot(gs[3, :])
     ax.axis("off")
     tb = ax.table(cellText=rows, colLabels=cols, loc="center", cellLoc="center")
@@ -188,10 +198,29 @@ def main() -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.output, dpi=110)
-    print("| " + " | ".join(cols) + " |")
-    print("|" + "---|" * len(cols))
-    for r in rows:
-        print("| " + " | ".join(r) + " |")
+    lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    lines += ["| " + " | ".join(r) + " |" for r in rows]
+    jcols = ["run", *[f"{j} [rad]" for j in JOINTS]]
+    jlines = ["| " + " | ".join(jcols) + " |", "|" + "---|" * len(jcols)]
+    for lab, r in zip(labels, runs):
+        jlines.append("| " + " | ".join([lab, *[f"{v:.5f}" for v in joint_rms(r, traj)]]) + " |")
+    print("\n".join(lines))
+    print()
+    print("\n".join(jlines))
+    if args.md:
+        args.md.parent.mkdir(parents=True, exist_ok=True)
+        src = "\n".join(f"- `{lab}`: `{p}`" for lab, p in zip(labels, args.csv))
+        args.md.write_text(
+            f"# {args.title}\n\n"
+            f"Target ({target[0]:.3f}, {target[1]:.3f}, {target[2]:.3f}) m, tolerance {tol*1000:.0f} mm. "
+            f"Plot: `{args.output.name}`.\n\n{src}\n\n"
+            "## Final cube placement\n\n"
+            "`arm RMS track err` = RMS of measured - target over the 5 arm joints (gripper excluded: "
+            "the cube blocks it on purpose).\n\n" + "\n".join(lines) + "\n\n"
+            "## Joint tracking RMS per joint (measured - trajectory target)\n\n"
+            "The gripper value is large by design: it is commanded closed past the cube and held open by it.\n\n"
+            + "\n".join(jlines) + "\n")
+        print(f"saved {args.md}")
     print(f"saved {args.output}")
     return 0
 
