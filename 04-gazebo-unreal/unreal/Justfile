@@ -1,0 +1,55 @@
+# Demo 04, Unreal side: Unreal Engine 5.8 as a PURE RENDERER fed by link-pose-v1 (UDP 15700).
+# Physics (Gazebo, or any link-pose-v1 sender) runs elsewhere; Unreal only draws.
+# Run from anywhere:  just -f 04-gazebo-unreal/unreal/Justfile <recipe>
+
+root := parent_directory(parent_directory(justfile_directory()))
+out := root / "out/04-gazebo-unreal"
+
+# list recipes
+default:
+    @just --list --unsorted
+
+# compile the SimArmEditor target with Build.sh (CPU only)
+build:
+    bash scripts/build.sh
+
+# mesh pipeline, headless: STL -> glTF -> Unreal StaticMesh + build the ArmStage level (-nullrhi, CPU only)
+assets:
+    bash scripts/import_assets.sh
+
+# first-time setup: build + assets + probe
+setup: build assets probe
+
+# CPU-only checks: conversion math, URDF, mesh assets, the committed recording (no window, no GPU)
+probe:
+    bash scripts/probe.sh
+
+# CPU-only live UDP check: replay the recording at 4x and let the probe drain it like the renderer
+probe-live port="15791":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    python3 {{root}}/tools/link_pose_replay.py {{root}}/common/recordings/so101_pick.jsonl --loop --speed 4 --target 127.0.0.1:{{port}} --quiet &
+    pid=$!; trap 'kill $pid 2>/dev/null || true' EXIT
+    bash scripts/probe.sh --listen 4 --port {{port}}
+
+# WINDOWED renderer for the live talk. mode: matched | render-only | physics-only
+run mode="matched" camera="overview" port="15700":
+    bash scripts/run_renderer.sh --mode {{mode}} --camera {{camera}} --port {{port}}
+
+# OFFSCREEN renderer + recording replay -> out/04-gazebo-unreal/unreal_<mode>/*.png (uses the GPU)
+shots mode="matched":
+    bash scripts/offscreen_shots.sh {{mode}}
+
+# all three scene modes offscreen (uses the GPU)
+shots-all:
+    bash scripts/offscreen_shots.sh matched
+    bash scripts/offscreen_shots.sh render-only
+    bash scripts/offscreen_shots.sh physics-only
+
+# stand-in physics: replay the MuJoCo recording to the renderer forever
+replay port="15700":
+    python3 {{root}}/tools/link_pose_replay.py {{root}}/common/recordings/so101_pick.jsonl --loop --target 127.0.0.1:{{port}}
+
+# remove build products and generated content (Binaries, Intermediate, Saved, Content, Robot)
+clean:
+    rm -rf SimArm/Binaries SimArm/Intermediate SimArm/Saved SimArm/DerivedDataCache SimArm/Content SimArm/Robot
