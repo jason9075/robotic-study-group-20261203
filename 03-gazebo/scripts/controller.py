@@ -183,7 +183,7 @@ def gui_screenshot(node, out_dir: Path, log=print):
     log(f"[controller] GUI screenshot requested -> {d}/<timestamp>.png")
 
 
-def run_once(node, args, traj, csv_path, shots_dir, log=print) -> dict:
+def run_once(node, args, traj, csv_path, shots_dir, log=print, pub=None) -> dict:
     t_end = traj.duration + args.hold
     run = Run(node, traj, args.step, csv_path, shots_dir, t_end)
     from gz.msgs10.image_pb2 import Image
@@ -208,6 +208,8 @@ def run_once(node, args, traj, csv_path, shots_dir, log=print) -> dict:
     time.sleep(0.2)
     with run.lock:
         run.t0 = run.sim_t
+    if pub is not None:
+        pub.t0 = run.t0                         # link-pose-v1 sim_time = trajectory time on every loop
     if run.t0 > 0 or args.cube_offset:
         reset_cube(node, args.cube_offset or (0.0, 0.0))
         time.sleep(0.2)
@@ -338,7 +340,7 @@ def main():
             csv = args.csv if n == 1 else None    # only the first loop writes the log
             shots = args.shots if n == 1 else None
             args.first_loop = n == 1
-            info = run_once(node, args, traj, csv, shots)
+            info = run_once(node, args, traj, csv, shots, pub=pub)
             print(f"[controller] run {n} done: " + json.dumps(info))
             if csv is not None:
                 print(f"[controller] wrote {csv}")

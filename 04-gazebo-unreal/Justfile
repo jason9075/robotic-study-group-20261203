@@ -26,7 +26,7 @@ run *words:
 verify *words:
     bash scripts/run_demo.sh verify {{words}}
 
-#   -> out/04-gazebo-unreal/sim2real/{matched_real,render-only_real,overview,bare_real}.png, matched/run.csv
+#   -> out/04-gazebo-unreal/sim2real/{matched_real,render-only_real,overview,bare_real,bare_vs_sim2real}.png, matched/run.csv
 # sim2real stills: dressed (camera real + overview) and the bare look for comparison; ~6 min, GPU
 sim2real-shots t="8.2":
     #!/usr/bin/env bash
@@ -38,6 +38,8 @@ sim2real-shots t="8.2":
     shot overview matched overview
     shot bare_real matched real bare
     shot matched_real matched real          # last, so out/04-gazebo-unreal/matched/run.csv is from a dressed run
+    ffmpeg -y -loglevel error -i "$dest/bare_real.png" -i "$dest/matched_real.png" \
+      -filter_complex "[0]scale=960:-2[a];[1]scale=960:-2[b];[a][b]hstack" "$dest/bare_vs_sim2real.png"
     ls -l "$dest"
 
 # all three modes, overview (5 shots + run.csv each) and closeup (grasp 5.7 s, carry 8.2 s); ~5 min

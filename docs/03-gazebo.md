@@ -317,7 +317,9 @@ sample at or before each grid time (normally an exact hit) (`write_csv`, `:120-1
 - **objects:** every non-robot model except the static ones (`table`, `place_target`, `cameras`,
   `ground_plane`, `STATIC`, `:32`). In practice that is just `cube`, with `size [0.03, 0.03, 0.03]`
   (`OBJECT_SIZES`, `:31`). It is absent in render-only.
-- `source: "gazebo-dart"`, plus `seq` and `sim_time`. The default target is `127.0.0.1:15700`
+- `source: "gazebo-dart"`, plus `seq` and `sim_time`. `sim_time` is trajectory time: the
+  controller sets `PosePublisher.t0` to its per-run `t0`, so loop 2+ sends 0-15 s again (like
+  01-mujoco, which resets `MjData` per loop) instead of the raw, ever-growing Gazebo clock. The default target is `127.0.0.1:15700`
   (`--target` standalone, `--publish HOST:PORT` from the controller). `--record file.jsonl` saves
   every packet.
 - Compared at equal sim time with the MuJoCo recording `common/recordings/so101_pick.jsonl`, each

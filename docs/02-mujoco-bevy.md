@@ -210,9 +210,12 @@ All window recipes show the sim2real dressing by default when `assets/props/` ex
 | `just verify` | `shots-replay` + `shots-live` (~70 s) |
 
 `shoot.sh` starts the renderer with `--offscreen --shot-at 0.5,3,5,6.5,8,10,11.5,13,14.9
---exit-when-done --timeout 60`. It waits 1.5 s, attaches the feeder, then prints a stats line from
-`stats.json`. `SHOTS`, `PORT` and `WINDOW` can be overridden with environment variables
-(`02-mujoco-bevy/scripts/shoot.sh:11-24`).
+--exit-when-done --timeout 60`. It waits `WARMUP` s (default 5) so pipelines and the dressing load,
+then attaches the feeder; the `live` feed is preceded by 2 s of the home pose (the recording's first
+packet, sim_time 0, below every shot time), because the first visible frames of the link meshes came
+out as dark silhouettes (the first ~0.3 s of `demo.mp4` used to be black). It then prints a stats
+line from `stats.json`. `SHOTS`, `PORT`, `WARMUP` and `WINDOW` can be overridden with environment
+variables (`02-mujoco-bevy/scripts/shoot.sh`).
 
 Renderer flags (`--help`, `02-mujoco-bevy/src/main.rs:98-113`): `--listen`, `--urdf`, `--scene`,
 `--out`, `--offscreen`, `--size`, `--shot-at`, `--exit-when-done`, `--timeout`,

@@ -10,6 +10,8 @@ What it adds (every actor tagged "dressing"; the bare actors it replaces get the
     floor only without HDRI: the HDRI's own floor, shot ~1.5 m up, reads right from the 1.3 m webcam)
   - the HDRI as a specified-cubemap sky light (image-based lighting) + an unlit backdrop sphere,
     one directional key light, a manual-exposure post-process volume, instead of the template sky
+  - green masking tape: a square outline around the place target (same size/colour rule as 02 Bevy)
+    instead of the solid translucent debug square (that one gets the tag "bare")
   - M_PaintedCube (red paint over fine wood grain, clear coat); the renderer cube carries the tag
     "dressmat:<path>" and ArmRenderBridge swaps it in at runtime when -Dressing=sim2real
 At runtime ArmRenderBridge removes one set or the other (-Dressing=sim2real|bare).
@@ -317,6 +319,20 @@ def build(plan, h):
         tag(spawn_box("RoomFloor", (cx, cy, -height - 0.01), (12.0, 12.0, 0.02), floor_mat), "dressing")
     for a in h["bare_table"]:
         tag(a, "bare")
+
+    # --- place target: a square outline of green masking tape instead of the solid debug square.
+    # Same rule as 02 Bevy (main.rs): outline centre-line half-size (cube + 16 mm) / 2, 6 mm tape,
+    # colour = place_target.rgba * 0.8 + 0.1 (sRGB). Thin boxes lying on the desk top (z = 0).
+    pt = h["place_target"]
+    rgba = pt.get("rgba", [0.1, 0.8, 0.2, 1.0])
+    tape_mat = make_pbr_material("M_TargetTape", base_color_lin=srgb_to_linear([c * 0.8 + 0.1 for c in rgba[:3]]),
+                                 roughness=0.85)
+    x, y = pt["p"][0], pt["p"][1]
+    half, w, tt = (h["cube_size"] + 0.016) / 2.0, 0.006, 0.0003
+    for i, (dx, dy, lx, ly) in enumerate([(0.0, half, 2 * half + w, w), (0.0, -half, 2 * half + w, w),
+                                          (half, 0.0, w, 2 * half - w), (-half, 0.0, w, 2 * half - w)]):
+        tag(spawn_box(f"TargetTape_{i}", (x + dx, y + dy, tt / 2), (lx, ly, tt), tape_mat), "dressing")
+    tag(h["target_actor"], "bare")
 
     # --- painted wooden cube material (the renderer cube gets it at runtime in sim2real)
     cm = plan["cube_material"]

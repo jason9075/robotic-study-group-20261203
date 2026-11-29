@@ -6,6 +6,8 @@ SceneBroadcaster at ~60 Hz of sim time), resolves which entity is which with the
 /world/so101_pick/scene/info service (gz.msgs.Scene: model -> link tree with ids), and sends one
 JSON datagram per pose/info message:
 
+  sim_time: trajectory time = Gazebo sim time - t0 (t0 = sim time when the controller started this
+            run; 0 for the first run of a fresh world, which starts paused at iteration 0)
   links   : every SO-101 link, keyed by URDF link name, pose of the URDF link frame in world
             (pose/info gives links relative to their model; we compose with the model pose)
   objects : non-robot dynamic models known to Gazebo -- here only "cube" (absent in the
@@ -65,6 +67,11 @@ class PosePublisher:
         self.robot_id = None
         self.last_refresh = 0.0
         self.sent = 0
+        # Gazebo sim time at trajectory t = 0. controller.py sets it at the start of every run, so
+        # the packet's sim_time is TRAJECTORY time on every loop, like 01-mujoco (which resets its
+        # MjData per loop) and the replayed recording. Without it, loop 2+ sent t0 + t (e.g. 31.2 s
+        # for t = 8.2 s) and the renderer HUD / sim-time shots no longer meant trajectory time.
+        self.t0 = 0.0
 
     def refresh_map(self) -> bool:
         from gz.msgs10.empty_pb2 import Empty
@@ -131,7 +138,7 @@ class PosePublisher:
             objects[name] = o
         self.seq += 1
         pkt = {"schema": "link-pose-v1", "source": self.source, "seq": self.seq,
-               "sim_time": round(G.stamp_s(msg.header), 4), "links": out_links, "objects": objects}
+               "sim_time": round(G.stamp_s(msg.header) - self.t0, 4), "links": out_links, "objects": objects}
         data = json.dumps(pkt, separators=(",", ":"))
         try:
             self.sock.sendto(data.encode(), self.target)

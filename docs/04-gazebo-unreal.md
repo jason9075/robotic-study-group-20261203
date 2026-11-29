@@ -217,7 +217,9 @@ default.
   template `Floor` moved down 0.75 m;
 - `Cube`: a 3 cm engine cube that is movable, tagged **`linkpose:cube`**, red, at the `scene.yaml`
   start pose;
-- `PlaceTarget`: a thin green marker tagged `place_target`;
+- `PlaceTarget`: a thin green marker tagged `place_target` (the bare look; with the dressing it is
+  tagged `bare` and replaced by four `TargetTape_*` strips, a green masking-tape outline around the
+  target sized and coloured like 02 Bevy's: centre-line half-size (cube + 16 mm) / 2, 6 mm wide);
 - `Cam_overview` (eye (0.62, 0.42, 0.38) m, FOV 50) and `Cam_closeup` (eye (0.48, 0, 0.17) m,
   FOV 55), tagged `overview` and `closeup`. The overview camera looks from the +y side, Gazebo's
   Ogre2 overview from −y, so the Unreal shots look left-right swapped compared with
@@ -401,7 +403,7 @@ through as a 04 recipe. `run` and `verify` take these words in any order.
 | `setup` | `03-gazebo setup` + `unreal/Justfile setup` (build, import, probe; about 6 min) | no |
 | `run [scene] [camera] [dressing] [hud=off]` | **live talk**: Unreal window first, then headless Gazebo + controller (loops) + pose publisher. Close the window to stop | yes |
 | `verify [scene] [camera] [dressing] [hud=off]` | Unreal offscreen + one Gazebo run → `<mode>_[<camera>_][bare_]tXX.XX.png`, `<mode>/run.csv` (not for closeup), `<mode>/summary.json` | yes |
-| `sim2real-shots [t=8.2]` | four `verify` runs → `sim2real/{render-only_real,overview,bare_real,matched_real}.png`; the last (dressed matched, camera real) leaves `matched/run.csv` | yes |
+| `sim2real-shots [t=8.2]` | four `verify` runs → `sim2real/{render-only_real,overview,bare_real,matched_real}.png` + `bare_vs_sim2real.png` (ffmpeg hstack); the last (dressed matched, camera real) leaves `matched/run.csv` | yes |
 | `verify-all` | the three modes × overview (5 shots + run.csv) and closeup (5.7 s, 8.2 s), then `summarize.py`; about 5 min | yes |
 | `summary` | `scripts/summarize.py` → `out/04-gazebo-unreal/summary.json` | no |
 | `mujoco [scene]` | **bonus**: the same Unreal renderer, windowed, driven by `01-mujoco/run.py --publish 127.0.0.1:15700 --loop --no-render` (`--no-cube` for render-only) | yes |
@@ -470,6 +472,21 @@ the target (lift 0.0703 m), identical to the bare runs: the dressing never reach
 puts all 8 props within 0.001 cm of their `meta.json` bounds. With `assets/props/` missing the level
 is built bare and the renderer prints one fallback line (tested).
 
+**Why the 04 arm is a little ahead of 02/05 at the same t.** In `out/sim2real/renderers_side_by_side.png`
+the Unreal arm is visibly further along the carry than Bevy's and Isaac's. This is servo physics,
+not a clock offset. Checked on 2026-11-29:
+- The time plumbing is exact: the Gazebo run starts at `t0_sim 0.0`, the shot fires on the packet
+  with `sim_time 8.210`, and the same Unreal build driven by the MuJoCo recording renders the arm
+  exactly where Bevy does (link origins projected through the `real` camera land on both images).
+- `run.csv` at t = 8.2 s: shoulder_pan 0.0644 rad (04) vs 0.0404 (01 MuJoCo) and 0.0412 (05 PhysX),
+  wrist_roll 0.1131 vs 0.0911 / 0.0921. The trajectory's own value is 0.0644, so Gazebo is on the
+  reference. A least-squares time shift over the carry (7.3-8.9 s) gives 0 ms lag for 04 and
+  38 ms (pan) / 35 ms (roll) for 01, 37 / 33 ms for 05: MuJoCo's and PhysX's PD position servos
+  trail a ramp by about kv/kp, while Gazebo's `use_velocity_commands` servo follows it exactly
+  (03 README: tracking error <= 0.15 deg). At the 0.64 rad/s carry speed that is 1.4 deg of pan.
+- Changing it would change 04's physics (or fudge the shot time), so it stays. The side-by-side
+  caption states it.
+
 **Bonus: same Unreal renderer, MuJoCo physics.** `just unreal mujoco` (windowed) or
 `just unreal mujoco-shots` (offscreen) replaces the physics process with
 `01-mujoco/run.py --publish` and changes nothing in Unreal. `out/04-gazebo-unreal/same_renderer_two_physics.png`
@@ -494,6 +511,8 @@ the physics under Unreal.
   `matched_t08.20.png` and an earlier MuJoCo shot (its right panel is seq 1393, while the current
   `mujoco_matched_t08.20.png` is newer). `just mujoco-shots` regenerates only the right-hand image.
 - Shots fire on a `sim_time` crossing, so they land up to one packet late (8.210 s for 8.2 s).
+- At the same trajectory time the arm is about 38 ms ahead of 01/02/05 (ideal velocity servo vs PD
+  servos), see "Why the 04 arm is a little ahead" above.
 - `verify` writes `run.csv` for the overview and real cameras; the closeup runs log to
   `controller_closeup.log` only.
 - The controller is demo 03 code, so its gz server log goes to `out/03-gazebo/gz_headless.log` and

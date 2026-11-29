@@ -15,6 +15,8 @@
 set shell := ["bash", "-uc"]
 
 out := justfile_directory() / "out"
+# shared GPU mutex between agents/scripts: Unreal and Isaac steps run under `flock` on it
+gpu_lock := "/tmp/study-group-gpu.lock"
 
 # list recipes
 default:
@@ -79,13 +81,14 @@ verify-all:
 #   01 out/01-mujoco/so101_pick.mp4         03 out/03-gazebo/so101_pick_gazebo.mp4
 #   02 out/02-mujoco-bevy/demo.mp4          04 out/04-gazebo-unreal/{matched,render-only,physics-only,modes_side_by_side}.mp4
 #   05 out/05-isaac/so101_pick.mp4
-# regenerate all five demos' videos, one GPU program at a time (~20 min)
+# (sim2real dressing by default in 02/04/05; the Unreal and Isaac steps take /tmp/study-group-gpu.lock)
+# regenerate all five demos' videos, one GPU program at a time (~35 min)
 videos:
     just mujoco headless
     just bevy video
     just gazebo headless
-    cd 04-gazebo-unreal && just video-all
-    just isaac headless
+    cd 04-gazebo-unreal && flock {{gpu_lock}} just video-all
+    flock {{gpu_lock}} just isaac headless
     just stop
 
 # overlay the physics logs (01, 03, 04-matched, 05) -> out/compare/compare.png + summary.md
@@ -140,8 +143,9 @@ replay target="127.0.0.1:15700":
 stop:
     -just gazebo stop
     -just isaac stop
-    -pkill -f 'UnrealEditor.*SimArm' 2>/dev/null
-    -pkill -f 'tools/link_pose_replay.py' 2>/dev/null
+    # [U]/[t] bracket: the pattern must not match this recipe's own `bash -c` command line
+    -pkill -f '[U]nrealEditor.*SimArm' 2>/dev/null; true
+    -pkill -f '[t]ools/link_pose_replay.py' 2>/dev/null; true
 
 # post a progress line to the Discord webhook in .env
 notify msg:

@@ -146,8 +146,9 @@ All produced by `just verify-all` and `just mujoco-shots`, in `out/04-gazebo-unr
 
 sim2real (`just sim2real-shots`, Gazebo physics, shots at sim_time 8.2 s, all in `out/04-gazebo-unreal/sim2real/`):
 
-- `matched_real.png`: dressed, camera `real`, cube in the jaws over the target. `bare_real.png`: the same frame,
-  `dressing=bare`; `bare_vs_sim2real.png` puts the two side by side.
+- `matched_real.png`: dressed, camera `real`, cube in the jaws over the target; the target is marked by a green
+  masking-tape outline (like 02 Bevy and 05 Isaac). `bare_real.png`: the same frame, `dressing=bare` (solid
+  green square); `bare_vs_sim2real.png` puts the two side by side.
 - `render-only_real.png`: dressed `render-only`, the painted cube left at its start pose while the arm carries nothing.
 - `overview.png`: dressed `matched`, overview camera (mustard, soup can, screwdrivers and cracker box behind the arm).
 - `matched/run.csv` from the dressed run: 1501 rows, cube lifted to 0.0703 m, placed 0.35 mm from the target
@@ -167,6 +168,12 @@ sim2real (`just sim2real-shots`, Gazebo physics, shots at sim_time 8.2 s, all in
 
 - Gazebo's poses come from SceneBroadcaster's `pose/info`, at about 55 Hz (not exactly 60).
 - Unreal screenshots are triggered when "the packet sim_time crosses the given value", so the sim_time in the picture is ≤ 1 packet later than requested (e.g. 8.210 s).
+- At the same t the 04 arm is ~38 ms (1.4° of pan during the carry) ahead of 02 Bevy / 05 Isaac in
+  `out/sim2real/renderers_side_by_side.png`. Not a timing bug: Gazebo's velocity servo tracks the trajectory with
+  ~0 lag, MuJoCo's and PhysX's PD servos trail it by ~38 ms (measured from the run.csv files; details in
+  [docs/04-gazebo-unreal.md](../docs/04-gazebo-unreal.md)).
+- The packet `sim_time` is trajectory time on every loop (the publisher subtracts the controller's per-run `t0`),
+  like 01-mujoco and the replayed recording.
 - Unreal has only two cameras, overview / closeup, whose viewpoints differ from Gazebo's Ogre2 cameras (Unreal looks from the +y side, Gazebo from the −y side),
   so they look left-right reversed compared with `out/03-gazebo/*.png`; this is camera placement, not mirroring (the coordinate conversion is verified by `just -f unreal/Justfile probe`).
 - The controller writes `gz sim`'s log to `out/03-gazebo/gz_headless.log` (decided by 03's code).

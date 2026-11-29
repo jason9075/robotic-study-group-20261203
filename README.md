@@ -90,7 +90,9 @@ desk, to show how far each renderer gets toward a photo when it is given the sam
 
 ![Same webcam camera, three renderers](out/sim2real/renderers_side_by_side.png)
 
-*(`out/` is not in git: `just props` then `just sim2real` regenerates the image above, ~2 min.)*
+*(`out/` is not in git: `just props` then `just sim2real` regenerates the image above, ~5 min.)*
+*The 04 arm is slightly further along than 02/05: Gazebo's velocity servo follows the trajectory with ~0 lag,
+MuJoCo's and PhysX's PD servos trail it by ~38 ms. That is physics, not a clock offset ([docs/04](docs/04-gazebo-unreal.md)).*
 
 - **What is added**, all specified once in `common/scene.yaml` (`dressing:`, contract in [`common/SPEC.md`](common/SPEC.md)):
   an oak-veneer PBR desk top, 8 real-world tabletop objects (6 YCB benchmark scans: cracker box, soup can,

@@ -19,7 +19,9 @@ shots="${SHOTS:-0.5,3.0,5.0,6.5,8.0,10.0,11.5,13.0,14.9}"
 "$bin" "${mode[@]}" --listen "127.0.0.1:$port" --camera "$cam" --out "$out" \
     --shot-at "$shots" --exit-when-done --timeout 60 "$@" >"$out/renderer.log" 2>&1 &
 rpid=$!
-sleep 1.5
+# Give the renderer time to compile its pipelines and load the dressing (HDRI, props) before the
+# feed starts: with the live feed (no loop) the first ~0.3 s of sim time otherwise came out black.
+sleep "${WARMUP:-5}"
 kill -0 $rpid 2>/dev/null || { echo "renderer died:"; tail "$out/renderer.log"; exit 1; }
 
 case "$feed" in
@@ -28,6 +30,17 @@ case "$feed" in
         --target "127.0.0.1:$port" --loop --quiet &
     fpid=$! ;;
   live)
+    # Prime the renderer with the home pose (first recorded packet, sim_time 0, below every shot
+    # time) for 2 s: the link meshes are hidden until the first packet, and their first visible
+    # frames (pipeline specialisation, empty TAA history) came out as dark silhouettes.
+    python3 - "$root/common/recordings/so101_pick.jsonl" "$port" <<'PY'
+import socket, sys, time
+pkt = open(sys.argv[1]).readline().encode()
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+for _ in range(120):
+    s.sendto(pkt, ("127.0.0.1", int(sys.argv[2])))
+    time.sleep(1 / 60)
+PY
     # real MuJoCo physics, no MuJoCo rendering at all; streams link-pose-v1 in real time
     (cd "$root/01-mujoco" && exec uv run --quiet python run.py --publish "127.0.0.1:$port" --loop --no-render) \
         >"$out/publisher.log" 2>&1 &

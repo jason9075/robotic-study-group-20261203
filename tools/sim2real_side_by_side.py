@@ -42,7 +42,7 @@ def main():
         h = round(im.height * a.width / im.width)
         panels.append(im.resize((a.width, h), Image.LANCZOS) if im.width != a.width else im)
     ph = max(im.height for im in panels)
-    gap, title_h, label_h = 12, 92, 84
+    gap, title_h, label_h = 12, 122, 84
     W = len(panels) * a.width + (len(panels) + 1) * gap
     H = title_h + ph + label_h + gap
     bg, fg, dim = (24, 24, 27), (240, 240, 240), (165, 165, 170)
@@ -52,6 +52,10 @@ def main():
            f"(t = {a.t:.1f} s): three renderers", font=font("DejaVuSans-Bold.ttf", 40), fill=fg)
     d.text((gap + 4, 62), "Desk, YCB / Poly Haven props, HDRI and cube material all come from "
            "common/scene.yaml (dressing). Arm poses come from each demo's own physics engine.",
+           font=font("DejaVuSans.ttf", 22), fill=dim)
+    # Measured from the run.csv files (see docs/04-gazebo-unreal.md): not a timing bug, servo physics.
+    d.text((gap + 4, 90), "MuJoCo and PhysX position servos (PD) trail the trajectory by ~38 ms; Gazebo's "
+           "velocity servo tracks it with ~0 lag, so the 04 arm is ~1.4 deg further along the carry.",
            font=font("DejaVuSans.ttf", 22), fill=dim)
     for i, im in enumerate(panels):
         x = gap + i * (a.width + gap)

@@ -185,7 +185,7 @@ def build_level():
     size = c["size"]
     cube_actor = spawn_box("Cube", c["start"]["p"], (size, size, size), mi_cube, tags=[f"linkpose:{c['name']}"], movable=True)
     pt = scene["place_target"]["p"]
-    spawn_box("PlaceTarget", (pt[0], pt[1], 0.0004), (0.04, 0.04, 0.0008), mi_target, tags=["place_target"])
+    target_actor = spawn_box("PlaceTarget", (pt[0], pt[1], 0.0004), (0.04, 0.04, 0.0008), mi_target, tags=["place_target"])
 
     spawn_camera("overview", (0.62, 0.42, 0.38), (0.15, 0.0, 0.08), 50.0)
     spawn_camera("closeup", (0.48, 0.0, 0.17), (0.20, 0.0, 0.03), 55.0)
@@ -211,7 +211,9 @@ def build_level():
     plan = json.loads(plan_path.read_text()) if plan_path.is_file() else {"present": False,
                                                                          "missing": [str(plan_path)]}
     dressing = ue_dressing.build(plan, {"to_ue": to_ue, "spawn_box": spawn_box, "report": report,
-                                        "cube_actor": cube_actor, "bare_table": bare_table, "bare_sky": bare_sky})
+                                        "cube_actor": cube_actor, "bare_table": bare_table, "bare_sky": bare_sky,
+                                        "target_actor": target_actor, "place_target": scene["place_target"],
+                                        "cube_size": size})
     (ROBOT_DIR / "dressing_level.json").write_text(json.dumps(dressing, indent=2) + "\n")
     report["dressing"] = dressing
 
