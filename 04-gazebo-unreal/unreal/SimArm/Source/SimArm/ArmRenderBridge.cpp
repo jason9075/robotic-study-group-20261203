@@ -92,7 +92,8 @@ void AArmRenderBridge::ParseCommandLine()
     FParse::Value(Cmd, TEXT("ShotAfter="), ShotAfter);
     FParse::Value(Cmd, TEXT("QuitAfter="), QuitAfter);
     bQuitAfterShots = FParse::Param(Cmd, TEXT("QuitAfterShots"));
-    if (FParse::Value(Cmd, TEXT("ShotSimTimes="), Text))
+    // bShouldStopOnSeparator=false: the default stops at the first comma and kept only one shot time.
+    if (FParse::Value(Cmd, TEXT("ShotSimTimes="), Text, /*bShouldStopOnSeparator=*/false))
     {
         TArray<FString> Parts;
         Text.ParseIntoArray(Parts, TEXT(","));
@@ -294,7 +295,14 @@ void AArmRenderBridge::BindSceneObjects()
 void AArmRenderBridge::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    ElapsedWall += DeltaSeconds;
+    // Real wall clock since the first tick. Not DeltaSeconds: the first tick's delta includes the whole
+    // map load / shader warm-up hitch (minutes on a cold cache), which made -QuitAfter fire early.
+    const double WallNow = FPlatformTime::Seconds();
+    if (FirstTickWallTime < 0.0)
+    {
+        FirstTickWallTime = WallNow;
+    }
+    ElapsedWall = WallNow - FirstTickWallTime;
     UpdateViewTarget();
 
     FString Json;

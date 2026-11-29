@@ -1,0 +1,55 @@
+# Demo 04 — Gazebo (03-gazebo, DART physics, no window) drives the Unreal 5.8 renderer over link-pose-v1.
+# Run from anywhere:  just -f 04-gazebo-unreal/Justfile <recipe>
+#   physics side : ../03-gazebo/scripts/controller.py (gz sim headless + trajectory + pose publisher)
+#   renderer side: unreal/ (SimArm project; build it once with `just setup`)
+# Scene modes: matched | render-only | physics-only  (also accepted as scene=<mode>)
+
+root := parent_directory(justfile_directory())
+out := root / "out/04-gazebo-unreal"
+
+# list recipes
+default:
+    @just --list --unsorted
+
+# one-time: check Gazebo + build the Unreal project, import meshes, run CPU probes (~6 min)
+setup:
+    just -f {{root}}/03-gazebo/Justfile setup
+    just -f {{justfile_directory()}}/unreal/Justfile setup
+
+# LIVE (talk): gz headless + controller (loops) + pose publisher + Unreal window. Close the window to stop.
+run scene="matched" camera="overview":
+    bash scripts/run_demo.sh live {{scene}} {{camera}}
+
+# HEADLESS check of one mode: Unreal offscreen + one Gazebo run -> out/04-gazebo-unreal/<mode>_t*.png, <mode>/run.csv
+verify scene="matched" camera="overview":
+    bash scripts/run_demo.sh verify {{scene}} {{camera}}
+
+# all three modes, overview (5 shots + run.csv each) and closeup (grasp 5.7 s, carry 8.2 s); ~5 min
+verify-all:
+    for m in matched render-only physics-only; do bash scripts/run_demo.sh verify $m overview; done
+    for m in matched render-only physics-only; do SHOTS=5.7,8.2 bash scripts/run_demo.sh verify $m closeup; done
+    python3 scripts/summarize.py
+
+# what each mode's Gazebo run.csv shows (gripper angle, cube lift/placement) -> out/04-gazebo-unreal/summary.json
+summary:
+    python3 scripts/summarize.py
+
+# BONUS: the SAME Unreal renderer, unchanged, driven by MuJoCo (01-mujoco) instead of Gazebo (window)
+mujoco scene="matched":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    uv run --project {{root}}/01-mujoco python {{root}}/01-mujoco/run.py --publish 127.0.0.1:15700 --loop --no-render \
+      {{ if scene == "render-only" { "--no-cube" } else { "" } }} & pid=$!
+    trap 'kill $pid 2>/dev/null || true' EXIT
+    bash unreal/scripts/run_renderer.sh --mode {{scene}}
+
+# BONUS headless: MuJoCo -> Unreal offscreen -> out/04-gazebo-unreal/mujoco_matched_t08.20.png
+mujoco-shots:
+    SIMARM_OUT={{out}}/mujoco_bonus SIMARM_SHOTS=5.7,8.2 SIMARM_PORT=15705 bash unreal/scripts/offscreen_shots.sh matched \
+      uv run --project {{root}}/01-mujoco python {{root}}/01-mujoco/run.py --publish 127.0.0.1:15705 --loop --no-render
+    cp {{out}}/mujoco_bonus/unreal_matched/unreal_matched_t08.20.png {{out}}/mujoco_matched_t08.20.png
+
+# stop anything this demo may have left (Unreal SimArm + gz on partition so101_04)
+stop:
+    -pkill -INT -f "[U]nrealEditor.*SimArm.uproject"
+    -for p in $(pgrep -f "gz sim"); do tr '\0' '\n' </proc/$p/environ 2>/dev/null | grep -qx GZ_PARTITION=so101_04 && kill -INT $p; done; true

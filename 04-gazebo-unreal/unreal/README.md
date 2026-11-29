@@ -104,3 +104,11 @@ STL（Z 朝上、公尺）寫成 glTF 時存成 `(x, z, −y)`（glTF 規定 Y �
 - `scripts/*.sh`：引擎路徑（`UE_ROOT`，預設 `~/Downloads/UnrealEngine`）、編譯、匯入、啟動
 
 參考設計：`~/projects/uav-world` 的 `GazeboRenderBridge`（無人機版，協定帶不了手臂的 link，所以這裡另做最小的 link-pose-v1 版本）。
+
+## 實機驗證後的修正（2026-11-29）
+
+第一次真的開 GPU 跑時發現兩個 bug，已修：
+- `-ShotSimTimes=2.6,5.7,...` 只吃到第一個值：`FParse::Value` 預設遇到逗號就停，改成 `bShouldStopOnSeparator=false`。
+- `-QuitAfter` 提早觸發：原本用 `DeltaSeconds` 累加，第一幀的 delta 包含整個載入/shader 暖機的停頓；改用第一次 Tick 起算的牆鐘。
+
+渲染、Lumen、截圖（`-RenderOffscreen` 下 `FScreenshotRequest` 正常寫 PNG）、視窗模式都已實測，結果見 `../README.md`。

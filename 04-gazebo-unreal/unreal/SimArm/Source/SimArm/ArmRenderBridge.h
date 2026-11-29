@@ -127,4 +127,5 @@ private:
     FString StatusFile;
     int32 ViewTargetFrames = 0;
     double ElapsedWall = 0.0;
+    double FirstTickWallTime = -1.0;
 };
