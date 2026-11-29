@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+target/
+out/
+*.mp4
+# Unreal build products
+04-gazebo-unreal/unreal/**/Binaries/
+04-gazebo-unreal/unreal/**/Intermediate/
+04-gazebo-unreal/unreal/**/Saved/
+04-gazebo-unreal/unreal/**/DerivedDataCache/
