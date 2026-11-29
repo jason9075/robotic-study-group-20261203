@@ -67,6 +67,22 @@ shots-live:
 shots-window:
     WINDOW=1 scripts/shoot.sh replay window_overview overview
 
+# headless: one full 15 s pick-and-place of live MuJoCo physics, offscreen frames -> out/02-mujoco-bevy/demo.mp4
+video fps="30" camera="overview":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    frames={{out}}/video_frames
+    rm -rf "$frames"
+    # one screenshot every 1/fps s of sim time over the whole 15 s trajectory (shots fire on sim_time crossings)
+    shots=$(python3 -c 'import sys; f=int(sys.argv[1]); print(",".join("%.4f" % ((i + 1) / f) for i in range(15 * f - 1)))' {{fps}})
+    SHOTS="$shots" scripts/shoot.sh live video_frames {{camera}} --timeout 90 | grep -v '^  .*\.png$'
+    # shot_<i>_t<time>.png: <i> is not zero-padded past 99, so link frames in numeric order first
+    (cd "$frames" && ls shot_*.png | sort -t_ -k2,2n | awk '{printf "ln -sf %s f_%04d.png\n", $0, NR-1}' | sh)
+    ffmpeg -y -loglevel error -framerate {{fps}} -i "$frames/f_%04d.png" \
+        -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart {{out}}/demo.mp4
+    ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate:format=duration -of csv=p=0 {{out}}/demo.mp4
+    echo "-> {{out}}/demo.mp4"
+
 # full headless verification: replay + live, both cameras (about 70 s)
 verify: shots-replay shots-live
     @echo "OK: screenshots + stats.json under {{out}}"

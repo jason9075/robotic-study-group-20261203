@@ -30,6 +30,15 @@ verify-all:
     for m in matched render-only physics-only; do SHOTS=5.7,8.2 bash scripts/run_demo.sh verify $m closeup; done
     python3 scripts/summarize.py
 
+# VIDEO of one mode: overview + closeup inset, full pick-and-place -> out/04-gazebo-unreal/<mode>.mp4 (~4 min)
+video scene="matched":
+    bash scripts/make_video.sh {{scene}}
+
+# all three mode videos one after another, then the side-by-side -> out/04-gazebo-unreal/modes_side_by_side.mp4
+video-all:
+    for m in matched render-only physics-only; do bash scripts/make_video.sh $m; done
+    bash scripts/make_video.sh side-by-side
+
 # what each mode's Gazebo run.csv shows (gripper angle, cube lift/placement) -> out/04-gazebo-unreal/summary.json
 summary:
     python3 scripts/summarize.py

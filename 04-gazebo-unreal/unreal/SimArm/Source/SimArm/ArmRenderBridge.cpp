@@ -439,11 +439,18 @@ void AArmRenderBridge::UpdateScreenshots(float DeltaSeconds)
     if (bShotCrossingPending)
     {
         bShotCrossingPending = false;
-        if (NextShotIndex < ShotSimTimes.Num() && PrevSimTime < ShotSimTimes[NextShotIndex] &&
-            LastSimTime >= ShotSimTimes[NextShotIndex])
+        // Dense shot lists (video frames) can cross several values within one rendered frame: take one
+        // shot, labelled with the last value crossed, and skip the rest so later shots are not blocked.
+        // The video stitcher fills such gaps by repeating the previous frame.
+        int32 Crossed = INDEX_NONE;
+        while (NextShotIndex < ShotSimTimes.Num() && PrevSimTime < ShotSimTimes[NextShotIndex] &&
+               LastSimTime >= ShotSimTimes[NextShotIndex])
         {
-            RequestShot(FString::Printf(TEXT("t%05.2f"), ShotSimTimes[NextShotIndex]));
-            ++NextShotIndex;
+            Crossed = NextShotIndex++;
+        }
+        if (Crossed != INDEX_NONE)
+        {
+            RequestShot(FString::Printf(TEXT("t%05.2f"), ShotSimTimes[Crossed]));
         }
     }
     if (ShotAfter >= 0.0 && !bShotAfterDone && ElapsedWall >= ShotAfter)
