@@ -12,6 +12,12 @@ settings actually used (with file references), and how to run it.
 | [04-gazebo-unreal.md](04-gazebo-unreal.md) | DART (Gazebo Harmonic) | Unreal Engine 5.8 | swap #2 + asset-correspondence scene modes |
 | [05-isaac.md](05-isaac.md) | PhysX | RTX | |
 
+**Sim2real dressing** (02, 04, 05): the optional realistic desk, YCB / Poly Haven props, indoor HDRI
+and painted-wood cube are specified once in `common/scene.yaml` (`dressing:`, contract in
+[`../common/SPEC.md`](../common/SPEC.md)); each renderer's doc has a sim2real section
+([02 §10](02-mujoco-bevy.md#10-sim2real-dressing---dressing-sim2real), [04](04-gazebo-unreal.md#sim2real-dressing-strategy-3-on-purpose), [05 §10](05-isaac.md#10-sim2real-dressing-05-isaacsim2realpy)). `just props` downloads
+the assets, `just sim2real` renders the three-renderer comparison.
+
 The contract every demo follows (frames, scene, trajectory, CSV log, `link-pose-v1`) is
 [`../common/SPEC.md`](../common/SPEC.md).
 

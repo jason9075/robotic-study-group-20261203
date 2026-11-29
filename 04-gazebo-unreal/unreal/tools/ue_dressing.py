@@ -21,6 +21,7 @@ the yaml scale. The bounds check below catches any other importer convention.
 """
 
 import json
+import math
 import os
 from pathlib import Path
 
@@ -169,6 +170,18 @@ def make_pbr_material(name, *, base_color_lin, roughness, metallic=0.0, diff=Non
     return mat
 
 
+def hdri_lookup_angle(yaw_deg):
+    """Cubemap lookup rotation about Z (degrees, UE components) that reproduces the SPEC HDRI mapping.
+
+    SPEC / Bevy / Isaac: world direction w -> u = 0.5 + atan2(w.y, -w.x) / 2pi, environment turned by
+    yaw_deg about world Z. UE's long-lat cubemap import (TextureCompressorModule) gives
+    u = 0.5 + atan2(s.x, -s.y) / 2pi for a UE direction s, and UE mirrors Y (s = (w.x, -w.y, w.z)).
+    Solving for the lookup direction gives s' = R(90 + yaw) s: a pure rotation (the mirrors cancel).
+    Both the sky light's SourceCubemapAngle and the backdrop material rotate the lookup by +angle.
+    """
+    return 90.0 + yaw_deg
+
+
 def make_backdrop_material(cube_tex, scale, yaw_deg):
     """Unlit, two-sided: emissive = HDRI(view direction, rotated by yaw about Z) * scale."""
     mat = asset_tools.create_asset("M_HDRIBackdrop", MAT_FOLDER, ue.Material, ue.MaterialFactoryNew())
@@ -177,16 +190,25 @@ def make_backdrop_material(cube_tex, scale, yaw_deg):
     cam = _expr(mat, ue.MaterialExpressionCameraVectorWS, -900, 0)
     view_dir = _expr(mat, ue.MaterialExpressionMultiply, -750, 0, const_b=-1.0)  # camera -> pixel
     MEL.connect_material_expressions(cam, "", view_dir, "A")
-    coords = view_dir
-    if abs(yaw_deg) > 1e-6:
-        # Same sense as the sky light's SourceCubemapAngle: rotate the lookup direction by -yaw.
-        custom = _expr(mat, ue.MaterialExpressionCustom, -600, 0,
-                       code=f"float a = radians({-yaw_deg:.6f}); float s = sin(a), c = cos(a);\n"
-                            "return float3(c * D.x - s * D.y, s * D.x + c * D.y, D.z);",
-                       output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3,
-                       inputs=[ue.CustomInput(input_name="D")])
-        MEL.connect_material_expressions(view_dir, "", custom, "D")
-        coords = custom
+    # Rotate the lookup direction by hdri_lookup_angle(yaw) about Z, the same rotation the sky light's
+    # SourceCubemapAngle applies, so background and lighting line up with 02 (Bevy) and 05 (Isaac).
+    # Built from stock nodes (dot products with the rows of R, then append), no Custom HLSL node.
+    a = math.radians(hdri_lookup_angle(yaw_deg))
+    c, s_ = math.cos(a), math.sin(a)
+    rows = []
+    for i, row in enumerate(((c, -s_, 0.0), (s_, c, 0.0), (0.0, 0.0, 1.0))):
+        k = _expr(mat, ue.MaterialExpressionConstant3Vector, -750, 150 + 100 * i,
+                  constant=ue.LinearColor(row[0], row[1], row[2], 0.0))
+        d = _expr(mat, ue.MaterialExpressionDotProduct, -620, 100 * i)
+        MEL.connect_material_expressions(view_dir, "", d, "A")
+        MEL.connect_material_expressions(k, "", d, "B")
+        rows.append(d)
+    xy = _expr(mat, ue.MaterialExpressionAppendVector, -540, 0)
+    MEL.connect_material_expressions(rows[0], "", xy, "A")
+    MEL.connect_material_expressions(rows[1], "", xy, "B")
+    coords = _expr(mat, ue.MaterialExpressionAppendVector, -500, 50)
+    MEL.connect_material_expressions(xy, "", coords, "A")
+    MEL.connect_material_expressions(rows[2], "", coords, "B")
     s = _expr(mat, ue.MaterialExpressionTextureSample, -450, 0, texture=cube_tex,
               sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)  # HDR float, not sRGB
     MEL.connect_material_expressions(coords, "", s, "UVs")
@@ -353,7 +375,7 @@ def build(plan, h):
             sc.set_editor_property("real_time_capture", False)
             sc.set_editor_property("source_type", ue.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
             sc.set_editor_property("cubemap", cube_tex)
-            sc.set_editor_property("source_cubemap_angle", float(hd.get("yaw_deg", 0.0)))
+            sc.set_editor_property("source_cubemap_angle", hdri_lookup_angle(float(hd.get("yaw_deg", 0.0))))
             sc.set_editor_property("lower_hemisphere_is_black", False)
             sc.set_editor_property("intensity", scale)
             tag(sky, "dressing")

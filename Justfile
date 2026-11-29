@@ -57,6 +57,7 @@ isaac *args:
 
 # one-time environment setup for the demos that have a setup step
 setup:
+    just props || echo "warning: just props failed (offline?); demos fall back to the bare scene"
     just mujoco setup
     just gazebo setup
     just bevy build
@@ -113,6 +114,23 @@ props *args:
 props-layout:
     mkdir -p {{out}}/sim2real
     uv run tools/plot_layout.py -o {{out}}/sim2real/layout.png
+
+#   -> out/sim2real/renderers_side_by_side.png (+ src/{bevy,unreal,isaac_rtx,isaac_pt}.png); ~5 min, GPU
+# the three "real" webcam stills (Bevy / Unreal / Isaac RTX) at the same trajectory time, side by side
+sim2real t="8.2":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    d={{out}}/sim2real; mkdir -p "$d/src"
+    tt=$(printf '%05.2f' {{t}})
+    (cd 02-mujoco-bevy && PORT=15797 SHOTS={{t}} scripts/shoot.sh replay ../../out/sim2real/_bevy real --no-overlay --dressing sim2real)
+    cp "$d/_bevy/shot_00_t$tt.png" "$d/src/bevy.png"
+    (cd 04-gazebo-unreal && SHOTS={{t}} flock /tmp/study-group-gpu.lock bash scripts/run_demo.sh verify matched real hud=off; just stop >/dev/null 2>&1 || true)
+    cp "{{out}}/04-gazebo-unreal/matched/unreal_real/unreal_matched_t$tt.png" "$d/src/unreal.png"
+    (cd 05-isaac && flock /tmp/study-group-gpu.lock just props-usd && flock /tmp/study-group-gpu.lock scripts/isaac-python.sh run.py --headless --dressing sim2real \
+        --out "$d/_isaac" --frames 0 --still-t {{t}} --pt-spp 512; just stop >/dev/null 2>&1 || true)
+    cp "$d/_isaac/real_cam.png" "$d/src/isaac_rtx.png"; cp "$d/_isaac/real_cam_pt.png" "$d/src/isaac_pt.png"
+    python3 tools/sim2real_side_by_side.py "$d/src/bevy.png" "$d/src/unreal.png" "$d/src/isaac_rtx.png" \
+        -o "$d/renderers_side_by_side.png" --t {{t}}
 
 # replay the committed link-pose-v1 recording to a renderer (no physics anywhere)
 replay target="127.0.0.1:15700":

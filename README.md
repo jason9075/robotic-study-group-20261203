@@ -55,11 +55,12 @@ The differences are all recorded in `run.csv` and overlaid with `just compare`:
 | Engine | Cube final xy error | Max lift z | Arm joint tracking RMS | Notes |
 |---|---|---|---|---|
 | 01 MuJoCo | 0.0 mm | 0.068 m | 0.0076 rad | The trajectory was generated with IK inside MuJoCo |
-| 03 Gazebo-DART | 0.3 mm | 0.070 m | 0.00002 rad | Velocity-command servo mode, nearly ideal tracking |
+| 03 Gazebo-DART | 0.3–0.4 mm | 0.070 m | 0.00002–0.00003 rad | Velocity-command servo mode, nearly ideal tracking |
 | 04 DART→Unreal (matched) | 0.3 mm | 0.070 m | 0.00000 rad | Same physics as 03; Unreal does not affect physics |
 | 05 Isaac-PhysX | 0.4 mm | 0.069 m | 0.0074 rad | Same PD gains as 01 |
 
-(Numbers from the 2026-11-29 rerun; see `out/compare/summary.md` and `out/compare/compare.png`.)
+(Numbers from the 2026-11-29 reruns, before and after the sim2real dressing; see `out/compare/summary.md` and `out/compare/compare.png`.
+01 and 05 are bit-for-bit repeatable; Gazebo steps against the wall clock, so 03/04 vary by a few hundredths of a millimetre between runs.)
 Details worth mentioning live: the gripper closing angle is about 0.19 rad in MuJoCo and about 0.20 rad in DART/PhysX;
 DART has no torsional friction, so 03 has to make the gripper pads parallel, otherwise the cube rotates 16–48 degrees inside the gripper (`just gazebo pads-original`).
 
@@ -82,6 +83,42 @@ just unreal scene=physics-only
 Three strategies to resolve it (details in the 04 README): copy the collision information to the physics side, let the rendering side own collision and report back (render-event / ground query),
 or deliberately ignore it (purely visual objects).
 
+## Sim2real dressing (02, 04, 05)
+
+The renderer demos can also draw the task the way a USB webcam on a tripod would see it on a real
+desk, to show how far each renderer gets toward a photo when it is given the same assets:
+
+![Same webcam camera, three renderers](out/sim2real/renderers_side_by_side.png)
+
+*(`out/` is not in git: `just props` then `just sim2real` regenerates the image above, ~2 min.)*
+
+- **What is added**, all specified once in `common/scene.yaml` (`dressing:`, contract in [`common/SPEC.md`](common/SPEC.md)):
+  an oak-veneer PBR desk top, 8 real-world tabletop objects (6 YCB benchmark scans: cracker box, soup can,
+  mustard bottle, banana, apple, mug; 2 Poly Haven models: potted plant, screwdrivers), an indoor workshop
+  HDRI for image-based lighting and background, one key light for contact shadows, a red-painted wooden look
+  for the 3 cm cube, green tape around the target, and a shared `real` camera (1280x720, 70° horizontal FOV).
+- **Physics is untouched.** Only the look changes: the cube's size, mass and friction, its start/target,
+  the trajectory and every `run.csv` stay the same (05's dressed `run.csv` is byte-identical to the bare one).
+  Props sit at least 11 cm outside the arm's swept footprint (`just props-layout` checks it).
+- **Why the props are render-only in 04.** Gazebo never sees them; they exist only in Unreal. That is the
+  third strategy of the asset-correspondence problem above, used on purpose: purely visual objects that are
+  out of reach can be ignored by physics. 05 owns both engines, so it gives the boxy props static colliders anyway.
+- **Optional.** Without `assets/props/` every demo prints one warning line and draws the bare scene.
+
+```bash
+just props                          # download YCB + Poly Haven assets into assets/props/ (git-ignored, idempotent)
+just bevy shots-sim2real            # 02 stills; `just bevy live` is dressed by default, `--dressing bare` for the old look
+just unreal real                    # 04 live, webcam view (after `just props`, re-import once: just -f 04-gazebo-unreal/unreal/Justfile assets)
+just isaac sim2real                 # 05 dressed headless run + RTX and path-traced (512 spp) webcam stills
+just sim2real                       # all three webcam stills at t = 8.2 s -> out/sim2real/renderers_side_by_side.png
+```
+
+Wrap anything that starts Unreal or Isaac in `flock /tmp/study-group-gpu.lock ...` when scripting
+(`just sim2real` already does), so the two never share the GPU.
+
+**Licences.** YCB objects: CC BY 4.0 (Calli et al., cite the YCB benchmark). Poly Haven models, HDRI
+and textures: CC0. Full attribution and the citation: [`assets/PROPS_ATTRIBUTION.md`](assets/PROPS_ATTRIBUTION.md).
+
 ## How to run
 
 The root `Justfile` only forwards to each demo's own `Justfile`:
@@ -103,10 +140,11 @@ just compare                 # overlay run.csv of 01/03/04-matched/05 -> out/com
 just stop                    # clean up processes demos may have left behind
 just props                   # download the sim2real dressing (YCB + Poly Haven) into assets/props/ (optional)
 just props-layout            # check the dressing layout and draw out/sim2real/layout.png
+just sim2real                # Bevy / Unreal / Isaac webcam stills side by side -> out/sim2real/renderers_side_by_side.png
 just notify "message"        # post a one-line progress message to Discord (webhook is in .env; do not print it)
 ```
 
-First-time use: `just setup` (01's uv environment, 03's Gazebo check, 02's Bevy build).
+First-time use: `just setup` (sim2real assets via `just props`, 01's uv environment, 03's Gazebo check, 02's Bevy build).
 04's Unreal project additionally needs `just unreal setup` (the first build and mesh import take several minutes).
 
 Requirements: Linux, NVIDIA GPU (this machine: RTX 3080 Ti 12 GB), `uv`, `just`, Rust, Gazebo Harmonic (gz-sim 8),
