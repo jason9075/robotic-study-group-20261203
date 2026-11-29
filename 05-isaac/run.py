@@ -4,6 +4,10 @@ Run with Isaac Sim's Python (see Justfile / scripts/isaac-python.sh):
   scripts/isaac-python.sh run.py --headless            # out/05-isaac/run.csv, RTX screenshots, frames, mp4
   scripts/isaac-python.sh run.py                       # windowed Isaac Sim, real time (live talk)
   scripts/isaac-python.sh run.py --loop                # windowed, repeats the task forever
+  scripts/isaac-python.sh run.py --headless --still-t 8.1 --pt-spp 512   # + path-traced webcam still
+
+Sim2real dressing (props, HDRI, oak desk, painted cube; sim2real.py, common/SPEC.md) is on by default
+when assets/props/ exists; --dressing bare draws the plain scene. Neither changes run.csv.
 
 The two halves are kept visibly separate in the main loop:
   * physics:   SimulationManager.step()   -> one PhysX step (2 ms), no rendering
@@ -42,6 +46,20 @@ ap.add_argument("--dt", type=float, default=None, help="physics step in s (defau
 ap.add_argument("--settle", type=float, default=1.0, help="seconds to hold after the last keyframe")
 ap.add_argument("--no-cube", action="store_true", help="scene without the cube")
 ap.add_argument("--show-colliders", action="store_true", help="render the jaw collision pads (red boxes)")
+ap.add_argument("--dressing", choices=["auto", "sim2real", "bare"], default="auto",
+                help="sim2real set dressing (props, HDRI, wood desk, painted cube; common/SPEC.md) or the bare "
+                     "scene; auto = sim2real when assets/props/ exists")
+ap.add_argument("--props-root", default=None,
+                help="override scene.yaml dressing.assets_root (repo-relative or absolute; e.g. to test the fallback)")
+ap.add_argument("--camera", choices=["overview", "closeup", "real"], default="overview",
+                help="windowed: viewport camera (real = the shared webcam viewpoint)")
+ap.add_argument("--frames-cam", choices=["overview", "closeup", "real"], default="overview",
+                help="headless: camera of the frame sequence / mp4")
+ap.add_argument("--still-t", type=float, default=None,
+                help="headless: at this sim time also write real_cam.png, overview.png, closeup.png")
+ap.add_argument("--pt-spp", type=int, default=0,
+                help="with --still-t: also path-trace real_cam_pt.png / overview_pt.png with this many "
+                     "samples per pixel (RTX PathTracing, accumulated; 0 = off)")
 ap.add_argument("--width", type=int, default=1280)
 ap.add_argument("--height", type=int, default=720)
 args, _unknown = ap.parse_known_args()
@@ -76,14 +94,23 @@ from isaacsim.core.experimental.prims import Articulation, RigidPrim  # noqa: E4
 from isaacsim.core.rendering_manager import RenderingManager  # noqa: E402
 from isaacsim.core.simulation_manager import SimulationManager  # noqa: E402
 
+import sim2real  # noqa: E402  (needs pxr, so after SimulationApp)
+
 TAG = "[05-isaac]"
 SCENE = yaml.safe_load(open(ROOT / "common/scene.yaml"))
 TRAJ = yaml.safe_load(open(ROOT / "common/trajectory.yaml"))
+if args.dressing == "auto":
+    _droot = args.props_root or (SCENE.get("dressing") or {}).get("assets_root", "assets/props")
+    args.dressing = "sim2real" if (ROOT / _droot).is_dir() else "bare"
+    if args.dressing == "bare":
+        print(f"dressing: {_droot} missing (run 'just props'); using the bare scene")   # the one warning line
+DRESSING_FALLBACK = args.dressing == "bare" and "--dressing" not in sys.argv
 URDF = ROOT / "assets/so101/so101_new_calib.urdf"
 ROBOT_USD = HERE / "model/so101/so101_new_calib/so101_new_calib.usda"
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 CSV_HEADER = ("t,shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll,gripper,"
               "cube_x,cube_y,cube_z,cube_qw,cube_qx,cube_qy,cube_qz")
+DRESSING = None
 SHOTS = [(0.0, "00_home"), (4.3, "01_grasp_pose"), (5.8, "02_grasped"), (8.1, "03_carry"),
          (10.9, "04_placed"), (12.0, "05_released"), (14.99, "06_end")]
 
@@ -379,10 +406,28 @@ def build_stage(traj: Trajectory):
         js.CreatePositionAttr(math.degrees(q0[i]))
         js.CreateVelocityAttr(0.0)
 
-    # ---------------- cameras (render side only)
+    # ---------------- sim2real dressing (render side; static prop colliders far outside the reach)
+    global DRESSING
+    if args.dressing == "sim2real":
+        DRESSING = sim2real.Dressing(SCENE, ROOT, show_colliders=args.show_colliders, assets_root=args.props_root)
+        DRESSING.build(stage)
+
+    # ---------------- cameras (render side only); "real" = shared webcam viewpoint, always present
     look_at_camera(stage, "/World/cam_overview", (0.78, -0.62, 0.52), (0.13, 0.0, 0.10))
     look_at_camera(stage, "/World/cam_closeup", (0.56, 0.0, 0.24), (0.17, 0.0, 0.03), focal=18.0)
+    sim2real.define_real_camera(stage, SCENE)
     simulation_app.update()
+    if DRESSING is not None:
+        warn = DRESSING.warning()
+        if warn:
+            print(warn)
+        if DRESSING.props:
+            worst = DRESSING.check_props(stage)
+            ncol = sum(r["collider"] for r in DRESSING.props)
+            print(f"{TAG} dressing sim2real: {len(DRESSING.props)} props ({ncol} static box colliders), "
+                  f"bbox vs scene.yaml half_extents: worst {worst*1000:.2f} mm, HDRI {'on' if DRESSING.has_hdri else 'off'}")
+    elif not DRESSING_FALLBACK:
+        print(f"{TAG} dressing: bare scene (--dressing bare)")
     return stage, dt, root.GetPath().pathString
 
 
@@ -420,8 +465,11 @@ def main() -> int:
     if args.headless and not args.no_render:
         import omni.replicator.core as rep
         anns = {}
-        for name in ("overview", "closeup"):
-            rp = rep.create.render_product(f"/World/cam_{name}", (args.width, args.height))
+        rc = sim2real.real_cam_spec(SCENE)
+        for name, cam, res in (("overview", "/World/cam_overview", (args.width, args.height)),
+                               ("closeup", "/World/cam_closeup", (args.width, args.height)),
+                               ("real", sim2real.REAL_CAM, (rc["width"], rc["height"]))):
+            rp = rep.create.render_product(cam, res)
             a = rep.AnnotatorRegistry.get_annotator("rgb")
             a.attach([rp])
             anns[name] = a
@@ -438,7 +486,7 @@ def main() -> int:
         from omni.kit.viewport.utility import get_active_viewport
         vp = get_active_viewport()
         if vp is not None:
-            vp.camera_path = "/World/cam_overview"
+            vp.camera_path = sim2real.REAL_CAM if args.camera == "real" else f"/World/cam_{args.camera}"
 
     def capture(names_paths):
         for _ in range(3):            # a couple of frames so the annotator holds this state
@@ -449,6 +497,24 @@ def main() -> int:
                 print(f"{TAG} WARN empty frame for {path}")
                 continue
             write_png(path, np.ascontiguousarray(np.asarray(img)[..., :3]))
+
+    def path_traced_still():
+        """Switch RTX to the path tracer for one accumulated still of the CURRENT physics state (physics
+        is paused meanwhile: render() never steps PhysX), then switch back to real-time RTX."""
+        spp_frame = 16
+        settings.set("/rtx/pathtracing/spp", spp_frame)
+        settings.set("/rtx/pathtracing/totalSpp", args.pt_spp)
+        settings.set("/rtx/pathtracing/maxBounces", 6)
+        settings.set("/rtx/pathtracing/optixDenoiser/enabled", True)
+        settings.set("/rtx/rendermode", "PathTracing")
+        t0 = time.perf_counter()
+        for _ in range(int(math.ceil(args.pt_spp / spp_frame)) + 30):
+            RenderingManager.render()
+        capture([("real", args.out / "real_cam_pt.png"), ("overview", args.out / "overview_pt.png")])
+        print(f"{TAG} path-traced stills ({args.pt_spp} spp): {time.perf_counter() - t0:.1f} s")
+        settings.set("/rtx/rendermode", "RaytracedLighting")
+        for _ in range(10):
+            RenderingManager.render()
 
     def reset():
         q0 = traj(0.0)
@@ -484,6 +550,7 @@ def main() -> int:
                 csv_fh = open(tmp, "w")
                 csv_fh.write(CSV_HEADER + "\n")
             shots = list(SHOTS) if (renderer and first) else []
+            still_t = args.still_t if (renderer and first) else None
             fperiod = 1.0 / args.frames if (renderer and first and args.frames > 0) else None
             next_f = 0.0
             wall0 = time.perf_counter()
@@ -504,12 +571,19 @@ def main() -> int:
                     while shots and t + 1e-9 >= shots[0][0]:
                         _, nm = shots.pop(0)
                         todo += [("overview", args.out / f"{nm}_overview.png"),
-                                 ("closeup", args.out / f"{nm}_closeup.png")]
+                                 ("closeup", args.out / f"{nm}_closeup.png"),
+                                 ("real", args.out / f"{nm}_real.png")]
                     if fperiod and t + 1e-9 >= next_f:
-                        todo.append(("overview", args.out / "frames" / f"frame_{int(round(t*1000)):06d}.png"))
+                        todo.append((args.frames_cam, args.out / "frames" / f"frame_{int(round(t*1000)):06d}.png"))
                         next_f += fperiod
                     if todo:
                         capture(todo)
+                    if still_t is not None and t + 1e-9 >= still_t:
+                        still_t = None
+                        capture([("real", args.out / "real_cam.png"), ("overview", args.out / "overview.png"),
+                                 ("closeup", args.out / "closeup.png")])
+                        if args.pt_spp > 0:
+                            path_traced_still()
                 elif not args.headless:
                     # windowed: real time. Render ~60 Hz of wall clock; physics catches up to wall time.
                     if n % 8 == 0:

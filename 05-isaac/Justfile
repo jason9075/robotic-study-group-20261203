@@ -10,12 +10,13 @@ py := justfile_directory() / "scripts/isaac-python.sh"
 default:
     @just --list --unsorted
 
+# Sim2real dressing is on when assets/props/ exists; add `--dressing bare` / `--camera real`.
 # windowed Isaac Sim, real time, repeats forever (live talk). Close the window to stop.
-run *flags: model
+run *flags: model props-usd
     {{py}} run.py --loop {{flags}}
 
 # windowed, a single pass (writes out/05-isaac/run.csv + windowed_viewport_03_carry.png)
-once *flags: model
+once *flags: model props-usd
     {{py}} run.py {{flags}}
 
 # windowed with the jaw collision boxes drawn (blue): "what physics sees" vs the STL meshes
@@ -23,8 +24,19 @@ colliders: model
     {{py}} run.py --loop --show-colliders
 
 # headless: run.csv, result.json, RTX screenshots, 10 fps frames + mp4 in out/05-isaac/
-headless *flags: model
+headless *flags: model props-usd
     {{py}} run.py --headless {{flags}}
+
+# Writes out/05-isaac/sim2real/{real_cam,real_cam_pt,overview,overview_pt}.png, shots *_real.png and
+# so101_pick.mp4 from camera "real", then checks that its run.csv equals the bare run's byte for byte.
+# headless sim2real run: RTX + path-traced webcam stills, webcam-view video
+sim2real spp="512": model props-usd
+    {{py}} run.py --headless --dressing sim2real --out {{out}}/sim2real --frames-cam real --still-t 8.1 --pt-spp {{spp}}
+    @if [ -f {{out}}/run.csv ]; then cmp -s {{out}}/run.csv {{out}}/sim2real/run.csv && echo "run.csv: sim2real == bare (byte-identical)" || echo "run.csv: sim2real DIFFERS from {{out}}/run.csv (was the bare run made with other flags?)"; fi
+
+# headless, bare scene (no props/HDRI), the pre-sim2real look
+bare *flags: model
+    {{py}} run.py --headless --dressing bare {{flags}}
 
 # headless physics only (no RTX frames at all) -> run.csv; same CSV as with rendering
 physics-only: model
@@ -41,6 +53,15 @@ check csv=(out / "run.csv"):
 # import the URDF to USD only if model/ is missing
 model:
     @test -f model/so101/so101_new_calib/so101_new_calib.usda || just import
+
+# convert the sim2real props (assets/props/*/model.glb) to USD if any is missing or stale
+props-usd:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for g in "{{root}}"/assets/props/*/model.glb; do
+      [[ -e "$g" ]] || exit 0
+      [[ "${g%.glb}.usd" -nt "$g" ]] || exec "{{py}}" scripts/convert_props.py
+    done
 
 # (re)import assets/so101/so101_new_calib.urdf -> model/so101/ with the Isaac URDF importer
 import:
