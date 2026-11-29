@@ -1,62 +1,76 @@
 # Robotics Simulator: Physics & Rendering
 
-2026-12-03 讀書會的 demo 專案。以 **SO-101 機械手臂**做同一個夾取任務，說明模擬器內部的兩個引擎：
+Demo project for a study-group session on 2026-12-03. An **SO-101 robot arm** performs the same
+pick-and-place task in several simulators to show the two engines inside every simulator:
 
-- **物理引擎決定世界如何運動**：關節動力學、接觸、摩擦、夾不夾得住。
-- **渲染引擎決定世界看起來如何**：光照、材質、相機影像。
+- **The physics engine decides how the world moves**: joint dynamics, contact, friction, whether the grasp holds.
+- **The rendering engine decides how the world looks**: lighting, materials, camera images.
 
-重點不是逐一介紹各模擬器的功能，而是看這兩個引擎如何**拆分、組合、替換**。
+The goal is not to tour each simulator's features, but to show how these two engines are
+**split, combined and swapped**.
 
-## 五種組合
+## Five combinations
 
-| # | 目錄 | 物理 | 渲染 | 角色 |
+| # | Directory | Physics | Rendering | Role |
 |---|---|---|---|---|
-| 1 | `01-mujoco/` | MuJoCo | MuJoCo native | 原生組合 |
-| 2 | `02-mujoco-bevy/` | MuJoCo | **Bevy** | 替換一：物理不變，換渲染 |
-| 3 | `03-gazebo/` | DART（Gazebo Harmonic） | Ogre2 | 原生組合 |
-| 4 | `04-gazebo-unreal/` | DART（Gazebo Harmonic） | **Unreal 5.8** | 替換二：物理不變，換渲染，並展示資產不對應 |
-| 5 | `05-isaac/` | PhysX | RTX | 原生組合 |
+| 1 | `01-mujoco/` | MuJoCo | MuJoCo native viewer | stock pairing |
+| 2 | `02-mujoco-bevy/` | MuJoCo | **Bevy** | swap #1: same physics, new renderer |
+| 3 | `03-gazebo/` | DART (Gazebo Harmonic) | Ogre2 | stock pairing |
+| 4 | `04-gazebo-unreal/` | DART (Gazebo Harmonic) | **Unreal Engine 5.8** | swap #2: same physics, new renderer, plus the asset-correspondence problem |
+| 5 | `05-isaac/` | PhysX | RTX | stock pairing |
 
-## 兩引擎之間只交換「位姿」
+## The engines only exchange poses
 
-替換組合（2、4）中，物理端每幀把每個 URDF link 的世界位姿以 UDP 送出（`link-pose-v1`，port 15700），
-渲染端只負責把網格擺到該位置，**本身不含任何物理**。因為介面只有位姿，MuJoCo 也能驅動 Unreal、Gazebo 也能驅動 Bevy。
+In the swapped combinations (2 and 4) the physics side sends the world pose of every URDF link
+over UDP each frame (`link-pose-v1`, port 15700). The renderer only places meshes at those poses
+and **contains no physics at all**. Because the interface is nothing but poses, MuJoCo can also
+drive Unreal and Gazebo can drive Bevy.
 
 ```
-物理（MuJoCo / Gazebo）──UDP link-pose-v1──▶ 渲染（Bevy / Unreal）
-       ▲ trajectory.yaml                         ▼ 畫面
-       └──────── run.csv（量測值，用來比較物理差異）
+physics (MuJoCo / Gazebo) ──UDP link-pose-v1──▶ renderer (Bevy / Unreal)
+       ▲ trajectory.yaml                               ▼ pixels
+       └──────── run.csv (measured state, used to compare physics engines)
 ```
 
-## 資產對應問題（demo 4）
+## The asset-correspondence problem (demo 4)
 
-物理和渲染各自擁有一份場景，兩邊不一致時會發生什麼：
+Physics and rendering each own a copy of the scene. What happens when they disagree:
 
-| 模式 | Gazebo（物理） | Unreal（渲染） | 看到的現象 |
+| Mode | Gazebo (physics) | Unreal (rendering) | What you see |
 |---|---|---|---|
-| `matched` | 有方塊 | 有方塊 | 正常夾取 |
-| `render-only` | 無 | 有 | 夾爪穿過方塊：看得到，摸不到 |
-| `physics-only` | 有 | 無 | 夾爪在空中被擋住、舉起看不見的東西：摸得到，看不到 |
+| `matched` | cube | cube | normal pick-and-place |
+| `render-only` | — | cube | the gripper closes through the cube: visible but not touchable |
+| `physics-only` | cube | — | the gripper is blocked by and lifts something invisible: touchable but not visible |
 
-## 共同規格
+## Shared contract
 
-所有 demo 遵守 [`common/SPEC.md`](common/SPEC.md)：同一個座標系、同一個場景（`common/scene.yaml`）、
-同一條關節軌跡（`common/trajectory.yaml`），並輸出同格式的 `out/<demo>/run.csv`，
-最後用 `tools/compare.py` 疊圖比較各物理引擎的差異。
+Every demo follows [`common/SPEC.md`](common/SPEC.md): one world frame, one scene
+(`common/scene.yaml`), one joint trajectory (`common/trajectory.yaml`), and one log format
+(`out/<demo>/run.csv`). `tools/compare.py` overlays the logs to compare the physics engines.
 
-## 執行
+## Running
 
-每個 demo 目錄都有自己的 `Justfile` 與 `README.md`，例如：
+The root `Justfile` delegates to each demo's own `Justfile`:
 
 ```bash
-cd 01-mujoco && just --list
+just                    # list root recipes
+just mujoco viewer      # 01: MuJoCo physics + MuJoCo viewer
+just bevy live          # 02: MuJoCo physics + Bevy renderer
+just gazebo run         # 03: DART physics + Ogre2 (gz sim GUI)
+just unreal run         # 04: DART physics + Unreal
+just isaac run          # 05: PhysX + RTX
+just mujoco             # no recipe: list that demo's recipes
+just verify-all         # headless verification of every demo, one at a time
+just compare            # overlay every run.csv -> out/compare/compare.png
 ```
 
-需求：Linux、NVIDIA GPU（Isaac / Unreal）、`uv`、`just`、Rust toolchain、Gazebo Harmonic、
-Isaac Sim 6.0、Unreal Engine 5.8。
+Requirements: Linux, an NVIDIA GPU (Isaac Sim / Unreal), `uv`, `just`, a Rust toolchain,
+Gazebo Harmonic, Isaac Sim 6.0, Unreal Engine 5.8.
 
-## 授權
+Never run Isaac Sim and Unreal at the same time on a 12 GB GPU.
 
-本專案程式碼採 [MIT](LICENSE)。`assets/so101/` 的 SO-101 模型與網格來自
-[TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100)，採 Apache-2.0（見 `assets/so101/LICENSE`），
-由其轉出的 MJCF / SDF / USD / FBX 等衍生檔同樣維持 Apache-2.0。
+## License
+
+The project code is [MIT](LICENSE). The SO-101 description and meshes in `assets/so101/` come from
+[TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) under Apache-2.0
+(see `assets/so101/LICENSE`); MJCF / SDF / USD / FBX files derived from them remain Apache-2.0.
