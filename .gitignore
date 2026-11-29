@@ -9,3 +9,5 @@ out/
 04-gazebo-unreal/unreal/**/Intermediate/
 04-gazebo-unreal/unreal/**/Saved/
 04-gazebo-unreal/unreal/**/DerivedDataCache/
+# sim2real dressing assets, downloaded by `just props` (licences: assets/PROPS_ATTRIBUTION.md)
+assets/props/

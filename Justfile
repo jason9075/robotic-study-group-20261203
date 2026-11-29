@@ -104,6 +104,15 @@ compare *csvs="":
     uv run tools/compare.py "${files[@]}" --labels "${labels[@]}" \
         -o {{out}}/compare/compare.png --md {{out}}/compare/summary.md
 
+# download the sim2real dressing assets (YCB + Poly Haven) into assets/props/ (git-ignored, idempotent)
+props *args:
+    uv run tools/fetch_props.py {{args}}
+
+# check the dressing layout (keep-out, table, camera) and draw out/sim2real/layout.png
+props-layout:
+    mkdir -p {{out}}/sim2real
+    uv run tools/plot_layout.py -o {{out}}/sim2real/layout.png
+
 # replay the committed link-pose-v1 recording to a renderer (no physics anywhere)
 replay target="127.0.0.1:15700":
     uv run tools/link_pose_replay.py common/recordings/so101_pick.jsonl --target {{target}} --loop

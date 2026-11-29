@@ -38,3 +38,169 @@ place_target:
   q: [1.0, 0.0, 0.0, 0.0]      # expected orientation (the grasp keeps the cube axis-aligned)
   tolerance: 0.01              # m, success if |cube_xy - target_xy| <= tolerance after release
   rgba: [0.1, 0.8, 0.2, 0.35]  # optional translucent marker for renderers (no collision)
+
+# ---------------------------------------------------------------------------------------------
+# Dressing (sim2real): make 02 (Bevy), 04 (Unreal) and 05 (Isaac RTX) look like a photo of a real
+# desk. RENDER-SIDE ONLY unless a prop says `collision: static_box`; physics readers (01, 03, the
+# Gazebo side of 04, the check scripts) ignore this whole section and nothing here may change
+# run.csv. Contract: common/SPEC.md, section "Dressing (sim2real)". `just props` downloads the
+# assets to assets/props/ (git-ignored); attribution: assets/PROPS_ATTRIBUTION.md. If an asset is
+# missing, a renderer draws the bare scene above for that item and prints ONE warning line.
+dressing:
+  assets_root: assets/props          # repo-relative; every asset / file path below is relative to it
+
+  # Every prop footprint lies outside the arm's swept workspace: ENTIRELY beyond `radius` from the
+  # world origin, OR ENTIRELY at x < behind_x (behind the base; the trajectory never swings back).
+  # `just props-layout` (tools/plot_layout.py) checks this against the recorded trajectory.
+  keepout: {radius: 0.45, behind_x: -0.12}
+
+  # Props. `p`/`q` pose the asset's NORMALISED frame in the world (Z up, metres, q = [w, x, y, z]).
+  # Normalised frame: origin at the bottom-centre of the object's bounding box, so p.z = 0 rests it
+  # on the table top. `<id>/model.glb` is glTF (+Y up, metres): convert glTF (x, y, z) -> world
+  # (x, -z, y) (= rotate +90 deg about X; most importers do this), then scale, then apply p/q.
+  # half_extents: the object's bounding box in the prop frame AFTER `scale`, centred at
+  # [0, 0, half_extents[2]] (m). Used for colliders and for the no-asset footprint check.
+  # collision: none       -> purely visual. 02 and 04 treat EVERY prop as visual (in 04 Gazebo never
+  #                          knows them: the asset-correspondence "deliberately ignore" strategy).
+  #            static_box -> 05 may add a static box collider (Isaac owns both engines).
+  props:
+    - name: cracker_box
+      asset: 003_cracker_box/model.glb
+      source: ycb
+      license: CC-BY-4.0
+      p: [-0.19, 0.25, 0.0]
+      q: [1.0, 0.0, 0.0, 0.0]
+      yaw_deg: 0                    # informative; q is authoritative
+      scale: 1.0
+      collision: static_box
+      half_extents: [0.0359, 0.082, 0.1067]
+    - name: mustard
+      asset: 006_mustard_bottle/model.glb
+      source: ycb
+      license: CC-BY-4.0
+      p: [-0.19, 0.08, 0.0]
+      q: [0.707107, 0.0, 0.0, 0.707107]
+      yaw_deg: 90                   # informative; q is authoritative
+      scale: 1.0
+      collision: static_box
+      half_extents: [0.0486, 0.0333, 0.0956]
+    - name: soup_can
+      asset: 005_tomato_soup_can/model.glb
+      source: ycb
+      license: CC-BY-4.0
+      p: [-0.18, -0.05, 0.0]
+      q: [1.0, 0.0, 0.0, 0.0]
+      yaw_deg: 0                    # informative; q is authoritative
+      scale: 1.0
+      collision: static_box
+      half_extents: [0.034, 0.0339, 0.0509]
+    - name: screwdrivers
+      asset: screwdrivers_02/model.glb
+      source: polyhaven
+      license: CC0-1.0
+      p: [-0.19, -0.255, 0.0]
+      q: [1.0, 0.0, 0.0, 0.0]
+      yaw_deg: 0                    # informative; q is authoritative
+      scale: 1.0
+      collision: none
+      half_extents: [0.0502, 0.135, 0.0135]
+    - name: mug
+      asset: 025_mug/model.glb
+      source: ycb
+      license: CC-BY-4.0
+      p: [0.46, -0.315, 0.0]
+      q: [0.5, 0.0, 0.0, -0.866025]
+      yaw_deg: -120                 # informative; q is authoritative
+      scale: 1.0
+      collision: static_box
+      half_extents: [0.0585, 0.0466, 0.0406]
+    - name: banana
+      asset: 011_banana/model.glb
+      source: ycb
+      license: CC-BY-4.0
+      p: [0.505, -0.11, 0.0]
+      q: [0.991445, 0.0, 0.0, 0.130526]
+      yaw_deg: 15                   # informative; q is authoritative
+      scale: 1.0
+      collision: none
+      half_extents: [0.0545, 0.0892, 0.0184]
+    - name: apple
+      asset: 013_apple/model.glb
+      source: ycb
+      license: CC-BY-4.0
+      p: [0.5, 0.13, 0.0]
+      q: [1.0, 0.0, 0.0, 0.0]
+      yaw_deg: 0                    # informative; q is authoritative
+      scale: 1.0
+      collision: static_box
+      half_extents: [0.0377, 0.0374, 0.0359]
+    - name: plant
+      asset: potted_plant_04/model.glb
+      source: polyhaven
+      license: CC0-1.0
+      p: [0.47, 0.31, 0.0]
+      q: [1.0, 0.0, 0.0, 0.0]
+      yaw_deg: 0                    # informative; q is authoritative
+      scale: 0.8
+      collision: static_box
+      half_extents: [0.0672, 0.0739, 0.107]
+
+  # Image-based lighting: equirectangular HDR, Poly Haven CC0. `intensity` is a linear multiplier on
+  # the HDR radiance (1.0 = as captured); `yaw_deg` rotates the environment about world Z.
+  # `show_background`: draw the HDRI as the visible backdrop (true) or use it for lighting only.
+  hdri:
+    id: university_workshop
+    file: hdri/university_workshop_2k.hdr
+    intensity: 1.0
+    yaw_deg: 0.0
+    show_background: true
+  # One directional key light (ceiling / window) for crisp contact shadows; the HDRI gives fill and
+  # reflections. `direction` = where the light travels, world frame. Indoor level: ~2000 lux on the
+  # desk; renderers with auto exposure only need to keep the key/HDRI ratio plausible.
+  key_light: {direction: [-0.4, 0.3, -1.0], illuminance_lux: 2000, color_srgb: [1.0, 0.96, 0.9]}
+
+  # The desk the camera sees. The PHYSICS table (table: above) is unchanged; the visual desk is a
+  # larger, realistic desk top around it (top surface still z = 0, it contains the physics table
+  # and the camera's ground footprint up to the props). Oak veneer, PBR,
+  # UVs in metres: one texture tile covers tile_size_m x tile_size_m of the top.
+  table_visual:
+    center_xy: [0.15, 0.0]
+    size_xy: [1.40, 1.10]
+    thickness: 0.03
+    height: 0.75                     # floor at z = -0.75 (for legs / a floor plane, optional)
+    texture:
+      id: oak_veneer_01
+      dir: textures/oak_veneer_01    # oak_veneer_01_{diff,nor_gl,nor_dx,rough,arm}_1k.jpg
+      tile_size_m: 1.83              # real-world size of one tile (from Poly Haven)
+    roughness: 0.55                  # used when the texture is missing (base_color_srgb likewise)
+    base_color_srgb: [0.72, 0.55, 0.36]
+
+  # The manipulated cube's LOOK only (size/mass/friction stay in `cube:`): a red-painted 3 cm
+  # wooden block. base_color_srgb replaces cube.rgba in dressed renders (a real red paint, less
+  # saturated than the debug colour); the wood grain shows only through the normal and roughness
+  # maps, one texture tile per cube face. Missing texture -> plain PBR with these numbers.
+  cube_material:
+    base_color_srgb: [0.78, 0.09, 0.07]
+    roughness: 0.45
+    metallic: 0.0
+    clearcoat: 0.3                   # satin paint; ignore if the renderer has no clearcoat
+    bevel_m: 0.001                   # optional visual edge round-over
+    texture:
+      id: fine_grained_wood
+      dir: textures/fine_grained_wood
+      use: [nor_gl, rough]           # normal + roughness only; ignore its diff (paint covers it)
+      normal_strength: 0.5
+
+  # The "real camera": a Logitech C920-class USB webcam on a small tripod in front of the desk.
+  # Pinhole, no distortion. Look-at with world +Z as up. Every renderer offers this as camera "real".
+  camera:
+    name: real
+    model: Logitech C920-class USB webcam (1080p sensor used at 720p)
+    resolution: [1280, 720]
+    hfov_deg: 70.0                 # horizontal; vertical = 2*atan(tan(hfov/2)*720/1280) = 43.0 deg
+    fx_px: 914.0                   # = (1280/2) / tan(hfov/2); fy = fx, cx = 640, cy = 360
+    position: [1.05, -0.38, 0.55]  # m, world
+    look_at: [0.1, 0.0, 0.06]      # m, world
+    near: 0.05
+    far: 20.0
+    exposure: auto                   # physical: f/2.0, 1/60 s, ISO ~200 under ~500 lux office light

@@ -27,3 +27,10 @@ TheRobotStudio/SO-ARM100 (commit a758567c3978dfeefe282ede0500085a48fe8f78) and
 are licensed under the Apache License 2.0; see assets/so101/LICENSE.
 Files derived from them (MJCF, SDF, USD, FBX/glTF conversions in the demo
 directories) remain under Apache-2.0.
+
+---
+
+The sim2real dressing assets (YCB objects, CC BY 4.0; Poly Haven models, HDRI
+and textures, CC0 1.0) are not part of this repository; `just props` downloads
+them into assets/props/. Attribution and the required YCB citation are in
+assets/PROPS_ATTRIBUTION.md.

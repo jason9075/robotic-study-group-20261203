@@ -15,6 +15,7 @@ contract per demo; if it must change, change it here and tell every consumer.
 | `05-isaac/` | Isaac Sim 6.0, PhysX | RTX |
 | `assets/so101/` | source of truth: `so101_new_calib.urdf` + STL meshes (TheRobotStudio/SO-ARM100 @ a758567, Apache-2.0) |
 | `common/` | this spec, `scene.yaml`, `trajectory.yaml` |
+| `assets/props/` | sim2real dressing assets, downloaded by `just props` (git-ignored; see `assets/PROPS_ATTRIBUTION.md`) |
 | `tools/` | `notify.sh` (Discord progress), `link_pose_replay.py`, `compare.py` |
 | `out/<demo>/` | run outputs (CSV, recordings, screenshots, videos); git-ignored |
 
@@ -85,6 +86,64 @@ Physics and renderer each own a scene. `04` must be runnable in three scene mode
   ("visible but not touchable").
 - `physics-only`: cube exists only in Gazebo → the gripper is blocked by / lifts an invisible
   object ("touchable but not visible").
+
+## Dressing (sim2real) (`common/scene.yaml` -> `dressing:`)
+
+Optional render-side set dressing so 02 (Bevy), 04 (Unreal) and 05 (Isaac RTX) look like a webcam
+photo of a real desk: tabletop props, an indoor HDRI, a wood desk top, a painted-wood cube and one
+shared "real" camera. It is **visual only**: it must never change the physics or any `run.csv`
+number. 01, 03 and the Gazebo side of 04 ignore the section entirely.
+
+**Assets.** `just props` (`tools/fetch_props.py`) downloads everything to `assets/props/`
+(git-ignored; URLs + md5 pinned in `tools/props_lock.json`; licences in
+`assets/PROPS_ATTRIBUTION.md`). `just props --check` verifies the files; `just props-layout`
+re-checks the placement and draws `out/sim2real/layout.png`. Layout of `assets/props/`:
+
+| path | content |
+|---|---|
+| `<id>/model.glb` | glTF 2.0 binary, textures embedded, metres, **glTF axes (+Y up)**, origin = bottom-centre of the bounding box |
+| `<id>/original/` | untouched source: YCB `textured.obj/.mtl` + `texture_map.png` (Z-up, scan origin); Poly Haven `.gltf/.bin` + `textures/` (Y-up) |
+| `<id>/meta.json` | `bbox_size_zup`, the translation from the original to the normalised frame, licence, URL |
+| `hdri/<id>_2k.hdr` | equirectangular HDR |
+| `textures/<id>/<id>_{diff,nor_gl,nor_dx,rough,arm}_1k.jpg` | PBR set (`arm` = AO/rough/metal packed; `nor_gl` OpenGL/glTF/USD normal, `nor_dx` DirectX/Unreal) |
+| `manifest.json` | all of the above in one file |
+
+**Props** (`dressing.props[]`: `name, asset, source, license, p, q, yaw_deg, scale, collision,
+half_extents`). The pose places the asset's *normalised* frame (origin at the bottom-centre of
+its bounding box, Z up) in the world frame, so `p.z = 0` sits it on the table. Order of operations
+for a glb vertex `v` (glTF axes): `world = p + R(q) * (scale * (v.x, -v.z, v.y))`, i.e. first the
+usual glTF Y-up -> Z-up rotation (+90 deg about X; most importers already do it), then scale, then
+the pose. `half_extents` is the scaled bounding box in the prop frame, centred at
+`[0, 0, half_extents.z]`.
+
+- `collision: none` -> purely visual.
+- `collision: static_box` -> **only 05** may add a static box collider of `half_extents` (Isaac owns
+  both engines). 02 and 04 treat every prop as visual; in 04 the props exist **only in Unreal**,
+  which is the asset-correspondence "deliberately ignore" strategy (visual objects that the arm
+  can never reach), not a bug.
+- Keep-out (`dressing.keepout`): every footprint lies entirely beyond `radius` (0.45 m) from the
+  world origin or entirely at `x < behind_x` (-0.12 m); all footprints stay on the 0.8 x 0.8
+  physics table, >= 11 cm from the arm's swept footprint over the recorded trajectory.
+
+**Environment.** `hdri` (file, `intensity` linear multiplier, `yaw_deg` about world Z,
+`show_background`), plus one directional `key_light` (`direction` = travel direction, world) for
+contact shadows. `table_visual` is a larger desk top drawn instead of the bare table box (top
+still at z = 0, oak veneer texture with world-metre UVs, one tile = `tile_size_m`); the physics
+`table:` is unchanged. `cube_material` restyles only the look of the manipulated cube (red paint
+`base_color_srgb`, `roughness`, wood-grain normal/roughness maps, one tile per face); size, mass and
+friction stay in `cube:`.
+
+**Real camera** (`dressing.camera`, name `real`). A Logitech C920-class webcam on a tripod in front
+of the desk: pinhole, 1280 x 720, horizontal FOV 70 deg (vertical 43.0 deg, fx = fy = 914.0 px,
+cx = 640, cy = 360), at `position` looking at `look_at` with world +Z up, near 0.05 m, far 20 m.
+Every renderer that implements dressing offers it as camera `real` so the three renders are
+directly comparable frame by frame.
+
+**Fallback (mandatory).** Dressing is optional. A renderer must start and run normally when
+`assets/props/` (or any single file) is missing: it skips what is missing — props not drawn, plain
+`roughness`/`base_color_srgb` instead of textures, its previous lighting instead of the HDRI — and
+prints exactly one line, e.g. `dressing: assets/props missing (run 'just props'); using the bare
+scene`. The `real` camera needs no assets and is always available.
 
 ## Progress
 

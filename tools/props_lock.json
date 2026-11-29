@@ -1,0 +1,226 @@
+{
+ "003_cracker_box": {
+  "files": {
+   "tgz": {
+    "md5": "3bfdfed387d62f5cfb61d773e1d119d7",
+    "url": "http://ycb-benchmarks.s3-website-us-east-1.amazonaws.com/data/google/003_cracker_box_google_16k.tgz"
+   }
+  },
+  "kind": "model",
+  "license": "CC-BY-4.0",
+  "page": "https://www.ycbbenchmarks.com/",
+  "source": "ycb"
+ },
+ "005_tomato_soup_can": {
+  "files": {
+   "tgz": {
+    "md5": "5f15e4f330ae1f2b483e529101b173c7",
+    "url": "http://ycb-benchmarks.s3-website-us-east-1.amazonaws.com/data/google/005_tomato_soup_can_google_16k.tgz"
+   }
+  },
+  "kind": "model",
+  "license": "CC-BY-4.0",
+  "page": "https://www.ycbbenchmarks.com/",
+  "source": "ycb"
+ },
+ "006_mustard_bottle": {
+  "files": {
+   "tgz": {
+    "md5": "cbfb267ea0512edad69af195c00defbb",
+    "url": "http://ycb-benchmarks.s3-website-us-east-1.amazonaws.com/data/google/006_mustard_bottle_google_16k.tgz"
+   }
+  },
+  "kind": "model",
+  "license": "CC-BY-4.0",
+  "page": "https://www.ycbbenchmarks.com/",
+  "source": "ycb"
+ },
+ "011_banana": {
+  "files": {
+   "tgz": {
+    "md5": "275ba05bfb2d9b173cf6517d8c004764",
+    "url": "http://ycb-benchmarks.s3-website-us-east-1.amazonaws.com/data/google/011_banana_google_16k.tgz"
+   }
+  },
+  "kind": "model",
+  "license": "CC-BY-4.0",
+  "page": "https://www.ycbbenchmarks.com/",
+  "source": "ycb"
+ },
+ "013_apple": {
+  "files": {
+   "tgz": {
+    "md5": "00dd0ef498ee16073ff6cbc4fbb87437",
+    "url": "http://ycb-benchmarks.s3-website-us-east-1.amazonaws.com/data/google/013_apple_google_16k.tgz"
+   }
+  },
+  "kind": "model",
+  "license": "CC-BY-4.0",
+  "page": "https://www.ycbbenchmarks.com/",
+  "source": "ycb"
+ },
+ "025_mug": {
+  "files": {
+   "tgz": {
+    "md5": "497494d2da0461518572badbc8fe10a0",
+    "url": "http://ycb-benchmarks.s3-website-us-east-1.amazonaws.com/data/google/025_mug_google_16k.tgz"
+   }
+  },
+  "kind": "model",
+  "license": "CC-BY-4.0",
+  "page": "https://www.ycbbenchmarks.com/",
+  "source": "ycb"
+ },
+ "fine_grained_wood": {
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "files": {
+   "fine_grained_wood_arm_1k.jpg": {
+    "md5": "e0d2eb48c2eb9c36af2786c8a10269ff",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fine_grained_wood/fine_grained_wood_arm_1k.jpg"
+   },
+   "fine_grained_wood_diff_1k.jpg": {
+    "md5": "3db9decdde678e087e67ff99d30c0a73",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fine_grained_wood/fine_grained_wood_col_1k.jpg"
+   },
+   "fine_grained_wood_nor_dx_1k.jpg": {
+    "md5": "bebc1e4b5783a03f884b439cb55d485b",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fine_grained_wood/fine_grained_wood_nor_dx_1k.jpg"
+   },
+   "fine_grained_wood_nor_gl_1k.jpg": {
+    "md5": "a9e33e87ea5c32945fc30553767b7046",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fine_grained_wood/fine_grained_wood_nor_gl_1k.jpg"
+   },
+   "fine_grained_wood_rough_1k.jpg": {
+    "md5": "5e29204cca6747b5df219e9a7255540f",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fine_grained_wood/fine_grained_wood_rough_1k.jpg"
+   }
+  },
+  "kind": "texture",
+  "license": "CC0-1.0",
+  "name": "Fine Grained Wood",
+  "page": "https://polyhaven.com/a/fine_grained_wood",
+  "source": "polyhaven",
+  "tile_size_m": [
+   0.6,
+   0.6
+  ]
+ },
+ "oak_veneer_01": {
+  "authors": {
+   "Jenelle van Heerden": "All"
+  },
+  "files": {
+   "oak_veneer_01_arm_1k.jpg": {
+    "md5": "dfba0f063663289248f4e887f836bdcc",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_arm_1k.jpg"
+   },
+   "oak_veneer_01_diff_1k.jpg": {
+    "md5": "39a99df4e328d62d74f3122722a64a95",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_diff_1k.jpg"
+   },
+   "oak_veneer_01_nor_dx_1k.jpg": {
+    "md5": "ba2ab737b98e4080b2b7e5d94e40c9db",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_nor_dx_1k.jpg"
+   },
+   "oak_veneer_01_nor_gl_1k.jpg": {
+    "md5": "d05406f5fdaf51f0d7b115b35d9af1b7",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_nor_gl_1k.jpg"
+   },
+   "oak_veneer_01_rough_1k.jpg": {
+    "md5": "a19b44176a078b9ae93314133848c9aa",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_rough_1k.jpg"
+   }
+  },
+  "kind": "texture",
+  "license": "CC0-1.0",
+  "name": "Oak Veneer 01",
+  "page": "https://polyhaven.com/a/oak_veneer_01",
+  "source": "polyhaven",
+  "tile_size_m": [
+   1.83,
+   1.83
+  ]
+ },
+ "potted_plant_04": {
+  "authors": {
+   "James Ray Cock": "All"
+  },
+  "files": {
+   "potted_plant_04.bin": {
+    "md5": "03774ca8e28e2aa30fb26cb68d5e0093",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_04/potted_plant_04.bin"
+   },
+   "potted_plant_04.gltf": {
+    "md5": "077d481764145f6e5e256593aab427bb",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf"
+   },
+   "textures/potted_plant_04_arm_1k.jpg": {
+    "md5": "ed0030c6085bba45b6f63f3043b0b237",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_arm_1k.jpg"
+   },
+   "textures/potted_plant_04_diff_1k.jpg": {
+    "md5": "4a72fb3667fd3686ca4014f6676f59c4",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_diff_1k.jpg"
+   },
+   "textures/potted_plant_04_nor_gl_1k.jpg": {
+    "md5": "1c0b87906fd92c7b7ce5508110976474",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_nor_gl_1k.jpg"
+   }
+  },
+  "kind": "model",
+  "license": "CC0-1.0",
+  "name": "Potted Plant 04",
+  "page": "https://polyhaven.com/a/potted_plant_04",
+  "source": "polyhaven"
+ },
+ "screwdrivers_02": {
+  "authors": {
+   "BKS": "All"
+  },
+  "files": {
+   "screwdrivers_02.bin": {
+    "md5": "933a66ae1ae77bd47d03dd1000dff33e",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/screwdrivers_02/screwdrivers_02.bin"
+   },
+   "screwdrivers_02.gltf": {
+    "md5": "c1003780afe867ae6805014392b1b91a",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/screwdrivers_02/screwdrivers_02_1k.gltf"
+   },
+   "textures/screwdrivers_02_arm_1k.jpg": {
+    "md5": "1baf85c1455267bddd0198f4c081774c",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/screwdrivers_02/screwdrivers_02_arm_1k.jpg"
+   },
+   "textures/screwdrivers_02_diff_1k.jpg": {
+    "md5": "5c372914e0abccd1cb96f2c8e4774474",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/screwdrivers_02/screwdrivers_02_diff_1k.jpg"
+   },
+   "textures/screwdrivers_02_nor_gl_1k.jpg": {
+    "md5": "4b224d7db9b38783e0c7852f00ee8462",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/screwdrivers_02/screwdrivers_02_nor_gl_1k.jpg"
+   }
+  },
+  "kind": "model",
+  "license": "CC0-1.0",
+  "name": "Screwdrivers 02",
+  "page": "https://polyhaven.com/a/screwdrivers_02",
+  "source": "polyhaven"
+ },
+ "university_workshop": {
+  "authors": {
+   "Savva Zakharov": "All"
+  },
+  "files": {
+   "university_workshop_2k.hdr": {
+    "md5": "4f89885623f62a6ca461634c36859c4c",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/university_workshop_2k.hdr"
+   }
+  },
+  "kind": "hdri",
+  "license": "CC0-1.0",
+  "name": "University Workshop",
+  "page": "https://polyhaven.com/a/university_workshop",
+  "source": "polyhaven"
+ }
+}

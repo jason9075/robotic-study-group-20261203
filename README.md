@@ -101,6 +101,8 @@ just mujoco                  # no recipe given: list all recipes of that demo
 just verify-all              # run each demo's headless verification in sequence (GPU-heavy ones never run concurrently), then compare
 just compare                 # overlay run.csv of 01/03/04-matched/05 -> out/compare/compare.png + summary.md
 just stop                    # clean up processes demos may have left behind
+just props                   # download the sim2real dressing (YCB + Poly Haven) into assets/props/ (optional)
+just props-layout            # check the dressing layout and draw out/sim2real/layout.png
 just notify "message"        # post a one-line progress message to Discord (webhook is in .env; do not print it)
 ```
 
@@ -146,3 +148,5 @@ Isaac Sim (`~/isaacsim`, actually 6.2.0-rc.14), Unreal Engine 5.8 (`~/Downloads/
 Project code is [MIT](LICENSE). The SO-101 description files and meshes in `assets/so101/` come from
 [TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) (Apache-2.0, see `assets/so101/LICENSE`);
 the MJCF / SDF / USD / FBX derived from them remain Apache-2.0.
+The sim2real dressing assets (YCB objects, CC BY 4.0; Poly Haven models, HDRI and textures, CC0) are not in git:
+`just props` downloads them into `assets/props/`; attribution and the YCB citation are in [`assets/PROPS_ATTRIBUTION.md`](assets/PROPS_ATTRIBUTION.md).
