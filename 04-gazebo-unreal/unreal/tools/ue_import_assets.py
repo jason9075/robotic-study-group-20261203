@@ -5,8 +5,12 @@
     3. build the level /Game/SimArm/Maps/ArmStage from Template_Default:
          table (top at z = 0) + legs + floor, Lumen post-process volume, sun/sky from the template,
          two cameras (tags overview / closeup), the red cube tagged linkpose:cube at the start pose,
-         a green place-target marker, and one ArmRenderBridge actor
-    4. write a JSON report to $SIMARM_IMPORT_REPORT, then quit
+         a green place-target marker, and one ArmRenderBridge actor; plus the camera "real" (the
+         shared webcam viewpoint, scene.yaml dressing.camera; needs no assets)
+    4. sim2real dressing (tools/ue_dressing.py, from Robot/dressing_plan.json): props, oak desk,
+         HDRI sky, key light, painted cube material. Skipped, level stays bare, if assets/props is
+         missing. Writes Robot/dressing_level.json (what the level got) for ArmRenderBridge.
+    5. write a JSON report to $SIMARM_IMPORT_REPORT, then quit
 
 Unreal does not simulate anything in this level: no physics bodies, all collision off.
 """
@@ -14,10 +18,14 @@ Unreal does not simulate anything in this level: no physics bodies, all collisio
 import json
 import math
 import os
+import sys
 import traceback
 from pathlib import Path
 
 import unreal as ue
+
+sys.path.insert(0, os.environ.get("SIMARM_TOOLS_DIR") or str(Path(__file__).resolve().parent))
+import ue_dressing  # noqa: E402  (same folder; needs the path above inside the editor)
 
 PROJECT_DIR = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 ROBOT_DIR = Path(os.environ.get("SIMARM_ROBOT_DIR") or PROJECT_DIR / "Robot")
@@ -141,9 +149,14 @@ def build_level():
 
     # The template floor sits at z = 0, which is our table top: move it to the floor under the table.
     table_h = 0.75
+    bare_table, bare_sky = [], []  # replaced by the dressing (tag "bare") when it is present
     for actor in eas.get_all_level_actors():
         label = actor.get_actor_label()
+        if isinstance(actor, (ue.DirectionalLight, ue.SkyLight, ue.SkyAtmosphere, ue.ExponentialHeightFog,
+                              ue.VolumetricCloud)) or "skysphere" in label.lower():
+            bare_sky.append(actor)
         if isinstance(actor, ue.StaticMeshActor) and "floor" in label.lower():
+            bare_table.append(actor)
             actor.set_actor_location(ue.Vector(0, 0, -100.0 * table_h), False, False)
             actor.static_mesh_component.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
         if isinstance(actor, (ue.DirectionalLight, ue.SkyLight)):
@@ -162,20 +175,25 @@ def build_level():
     cx, cy = t["center_xy"]
     sx, sy = t["size_xy"]
     th = t["thickness"]
-    spawn_box("Table", (cx, cy, t["top_z"] - th / 2), (sx, sy, th), mi_table)
+    bare_table.append(spawn_box("Table", (cx, cy, t["top_z"] - th / 2), (sx, sy, th), mi_table))
     for ix in (-1, 1):
         for iy in (-1, 1):
-            spawn_box(f"TableLeg_{ix}_{iy}", (cx + ix * (sx / 2 - 0.04), cy + iy * (sy / 2 - 0.04), -(table_h + th) / 2),
-                      (0.04, 0.04, table_h - th), mi_leg)
+            bare_table.append(spawn_box(f"TableLeg_{ix}_{iy}", (cx + ix * (sx / 2 - 0.04), cy + iy * (sy / 2 - 0.04),
+                                                                 -(table_h + th) / 2), (0.04, 0.04, table_h - th), mi_leg))
 
     c = scene["cube"]
     size = c["size"]
-    spawn_box("Cube", c["start"]["p"], (size, size, size), mi_cube, tags=[f"linkpose:{c['name']}"], movable=True)
+    cube_actor = spawn_box("Cube", c["start"]["p"], (size, size, size), mi_cube, tags=[f"linkpose:{c['name']}"], movable=True)
     pt = scene["place_target"]["p"]
     spawn_box("PlaceTarget", (pt[0], pt[1], 0.0004), (0.04, 0.04, 0.0008), mi_target, tags=["place_target"])
 
     spawn_camera("overview", (0.62, 0.42, 0.38), (0.15, 0.0, 0.08), 50.0)
     spawn_camera("closeup", (0.48, 0.0, 0.17), (0.20, 0.0, 0.03), 55.0)
+    # The shared "real" webcam (SPEC "Dressing"): pinhole, HFOV 70 deg at 1280x720. A CameraComponent
+    # FOV is horizontal (aspect ratio axis constraint: maintain X), so it maps 1:1. Always present.
+    cam = (scene.get("dressing") or {}).get("camera") or {
+        "position": [1.05, -0.38, 0.55], "look_at": [0.1, 0.0, 0.06], "hfov_deg": 70.0}
+    spawn_camera("real", cam["position"], cam["look_at"], float(cam["hfov_deg"]))
 
     ppv = eas.spawn_actor_from_class(ue.PostProcessVolume, ue.Vector(0, 0, 0), ue.Rotator(0, 0, 0))
     ppv.set_actor_label("PPV_Lumen")
@@ -188,6 +206,14 @@ def build_level():
     s.set_editor_property("override_motion_blur_amount", True)
     s.set_editor_property("motion_blur_amount", 0.0)
     ppv.set_editor_property("settings", s)
+
+    plan_path = ROBOT_DIR / "dressing_plan.json"
+    plan = json.loads(plan_path.read_text()) if plan_path.is_file() else {"present": False,
+                                                                         "missing": [str(plan_path)]}
+    dressing = ue_dressing.build(plan, {"to_ue": to_ue, "spawn_box": spawn_box, "report": report,
+                                        "cube_actor": cube_actor, "bare_table": bare_table, "bare_sky": bare_sky})
+    (ROBOT_DIR / "dressing_level.json").write_text(json.dumps(dressing, indent=2) + "\n")
+    report["dressing"] = dressing
 
     bridge = eas.spawn_actor_from_class(ue.ArmRenderBridge, ue.Vector(0, 0, 0), ue.Rotator(0, 0, 0))
     bridge.set_actor_label("ArmRenderBridge")
@@ -207,7 +233,7 @@ def build_level():
 
 def main():
     try:
-        for folder in (MESH_FOLDER, IMPORT_FOLDER, MAT_FOLDER, "/Game/SimArm/Maps"):
+        for folder in (MESH_FOLDER, IMPORT_FOLDER, MAT_FOLDER, ue_dressing.DRESS_FOLDER, "/Game/SimArm/Maps"):
             wipe(folder)
         import_meshes()
         build_level()

@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # Demo 04 orchestration: Gazebo (03-gazebo, DART physics, no window) -> link-pose-v1 UDP -> Unreal 5.8 renderer.
 #
-#   scripts/run_demo.sh live   [matched|render-only|physics-only] [overview|closeup]
+#   scripts/run_demo.sh live   [matched|render-only|physics-only] [overview|closeup|real] [sim2real|bare] [hud=off]
 #       gz headless + trajectory controller (loops) + pose publisher + Unreal WINDOWED (the talk).
-#   scripts/run_demo.sh verify [matched|render-only|physics-only] [overview|closeup]
+#   scripts/run_demo.sh verify [matched|render-only|physics-only] [overview|closeup|real] [sim2real|bare] [hud=off]
 #       Unreal OFFSCREEN first (waits until it is ready), then ONE Gazebo run that logs run.csv and
 #       publishes poses; Unreal takes PNGs when the packet sim_time crosses SHOTS, then everything stops.
 #       -> out/04-gazebo-unreal/<mode>/run.csv, out/04-gazebo-unreal/<mode>_[<camera>_]tXX.XX.png
-#   scripts/run_demo.sh frames [matched|render-only|physics-only] [overview|closeup]
+#   scripts/run_demo.sh frames [matched|render-only|physics-only] [overview|closeup|real] [sim2real|bare] [hud=off]
 #       Like verify, but SHOTS defaults to a dense sim-time grid (FPS, default 20) over the whole 15 s
 #       run and the PNGs stay in out/04-gazebo-unreal/<mode>/video_<camera>/ (no run.csv, no copies);
 #       scripts/make_video.sh turns them into an mp4. Offscreen Unreal reaches only ~6 fps while it
 #       writes a PNG every frame, so Gazebo is slowed to RTF (default 0.2) for this run: the physics is
 #       unchanged (same 2 ms steps, trajectory keyed to sim time), only wall-clock pacing differs.
 #
-# The mode argument also accepts "scene=<mode>" (so `just run scene=render-only` works).
+# Words after the action are order-free and also accept key=value: scene=<mode>, camera=<cam>,
+# dressing=sim2real|bare (render-side set dressing, default sim2real when `just assets` imported it;
+# Gazebo never sees it), hud=on|off. Camera "real" is the shared webcam viewpoint (SPEC "Dressing").
 # Env: SHOT_AFTER / QUIT_AFTER (live only: wall seconds after Unreal starts ticking), PORT (default 15700 live / 15704 verify), GZ_PARTITION (default so101_04),
 #      SHOTS (default 2.6,5.7,8.2,11.8,14.9), FPS and RTF (frames only, defaults 20 and 0.2), UE_ROOT.
 set -Eeuo pipefail
@@ -24,10 +26,26 @@ gz="$root/03-gazebo/scripts"
 ue="$here/unreal/scripts"
 out="$root/out/04-gazebo-unreal"
 
-action=${1:-live}; mode=${2:-matched}; camera=${3:-overview}
-mode=${mode#scene=}; camera=${camera#camera=}
+action=${1:-live}; shift || true
+mode=matched camera=overview dressing=sim2real hud=on
+for word in "$@"; do   # order-free words, so `just unreal real dressing=bare render-only` works
+  case "$word" in
+    scene=*) mode=${word#scene=} ;;
+    matched|render-only|physics-only) mode=$word ;;
+    camera=*) camera=${word#camera=} ;;
+    overview|closeup|real) camera=$word ;;
+    dressing=*) dressing=${word#dressing=} ;;
+    sim2real|bare) dressing=$word ;;
+    hud=*) hud=${word#hud=} ;;
+    *) echo "unknown word '$word' (scene=matched|render-only|physics-only, camera=overview|closeup|real, dressing=sim2real|bare, hud=on|off)" >&2; exit 2 ;;
+  esac
+done
 case "$mode" in matched|render-only|physics-only) ;; *) echo "bad scene '$mode' (matched|render-only|physics-only)" >&2; exit 2 ;; esac
-case "$camera" in overview|closeup) ;; *) echo "bad camera '$camera' (overview|closeup)" >&2; exit 2 ;; esac
+case "$camera" in overview|closeup|real) ;; *) echo "bad camera '$camera' (overview|closeup|real)" >&2; exit 2 ;; esac
+case "$dressing" in sim2real|bare) ;; *) echo "bad dressing '$dressing' (sim2real|bare)" >&2; exit 2 ;; esac
+case "$hud" in on|off) ;; *) echo "bad hud '$hud' (on|off)" >&2; exit 2 ;; esac
+look=(--dressing "$dressing")
+[[ "$hud" == off ]] && look+=(--no-hud)
 export GZ_PARTITION=${GZ_PARTITION:-so101_04}
 
 pids=()
@@ -61,11 +79,11 @@ wait_ready() {  # wait until the Unreal bridge has started (log line from AArmRe
 mkdir -p "$out/$mode"
 if [[ "$action" == live ]]; then
   port=${PORT:-15700}
-  echo "[demo04] live: scene=$mode camera=$camera udp:$port GZ_PARTITION=$GZ_PARTITION"
+  echo "[demo04] live: scene=$mode camera=$camera dressing=$dressing udp:$port GZ_PARTITION=$GZ_PARTITION"
   extra=()   # optional, for testing the windowed path unattended: SHOT_AFTER=40 QUIT_AFTER=60
   [[ -n "${SHOT_AFTER:-}" ]] && extra+=(--shot-after "$SHOT_AFTER" --shot-dir "$out/$mode/live")
   [[ -n "${QUIT_AFTER:-}" ]] && extra+=(--quit-after "$QUIT_AFTER")
-  bash "$ue/run_renderer.sh" --mode "$mode" --camera "$camera" --port "$port" "${extra[@]}" \
+  bash "$ue/run_renderer.sh" --mode "$mode" --camera "$camera" --port "$port" "${look[@]}" "${extra[@]}" \
     >"$out/$mode/renderer_live.log" 2>&1 &
   pids+=($!)
   wait_ready "$out/$mode/renderer_live.log"
@@ -88,8 +106,8 @@ else
   shot_dir="$out/$mode/unreal_$camera"
 fi
 rm -rf "$shot_dir"; mkdir -p "$shot_dir"
-echo "[demo04] $action: scene=$mode camera=$camera udp:$port shots=$(tr ',' '\n' <<<"$shots" | wc -l)"
-bash "$ue/run_renderer.sh" --mode "$mode" --camera "$camera" --port "$port" --offscreen \
+echo "[demo04] $action: scene=$mode camera=$camera dressing=$dressing udp:$port shots=$(tr ',' '\n' <<<"$shots" | wc -l)"
+bash "$ue/run_renderer.sh" --mode "$mode" --camera "$camera" --port "$port" "${look[@]}" --offscreen \
   --shots "$shots" --shot-dir "$shot_dir" --quit-after "${SIMARM_TIMEOUT:-400}" >"$shot_dir/renderer.log" 2>&1 &
 pids+=($!)
 wait_ready "$shot_dir/renderer.log"
@@ -107,7 +125,7 @@ if [[ "$action" == frames ]]; then
   ) &
 fi
 csv_args=()
-[[ "$camera" == overview && "$action" == verify ]] && csv_args=(--csv "$out/$mode/run.csv")   # one CSV per mode is enough
+[[ "$camera" != closeup && "$action" == verify ]] && csv_args=(--csv "$out/$mode/run.csv")   # one CSV per mode is enough
 python3 "$gz/controller.py" --launch headless --scene "$mode" --publish "127.0.0.1:$port" "${csv_args[@]}" \
   2>&1 | tee "$out/$mode/controller_$([[ $action == frames ]] && echo video_)$camera.log"
 # Unreal quits by itself after the last shot (-QuitAfterShots); give it a moment.
@@ -116,7 +134,7 @@ if [[ "$action" == frames ]]; then
   echo "[demo04] $(ls "$shot_dir"/*.png 2>/dev/null | wc -l) frames -> $shot_dir"
   exit 0
 fi
-suffix=$([[ "$camera" == overview ]] && echo "" || echo "${camera}_")
+suffix=$([[ "$camera" == overview ]] && echo "" || echo "${camera}_")$([[ "$dressing" == bare ]] && echo "bare_" || echo "")
 for f in "$shot_dir"/unreal_"$mode"_t*.png; do
   [[ -e "$f" ]] || continue
   t=${f##*_t}; cp "$f" "$out/${mode}_${suffix}t${t}"

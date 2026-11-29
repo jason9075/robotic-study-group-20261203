@@ -35,7 +35,7 @@ void ASimArmHUD::DrawHUD()
             Bridge = *It;
         }
     }
-    if (!Bridge.IsValid() || Canvas == nullptr)
+    if (!Bridge.IsValid() || Canvas == nullptr || !Bridge->ShowOverlay())
     {
         return;
     }
@@ -44,7 +44,7 @@ void ASimArmHUD::DrawHUD()
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float Scale = FMath::Max(1.0F, Canvas->ClipY / 720.0F);
     const float LineHeight = 20.0F * Scale;
-    const float Width = 640.0F * Scale;
+    const float Width = 720.0F * Scale;
     DrawRect(FLinearColor(0, 0, 0, 0.45F), 8.0F, 8.0F, Width, LineHeight * Lines.Num() + 12.0F);
     for (int32 i = 0; i < Lines.Num(); ++i)
     {

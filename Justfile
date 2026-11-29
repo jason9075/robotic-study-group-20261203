@@ -36,15 +36,16 @@ gazebo *args:
 
 #   just unreal                          -> live talk, scene=matched, overview camera
 #   just unreal scene=render-only        -> or: just unreal render-only closeup
+#   just unreal real                     -> webcam viewpoint; dressing=bare for the plain stage
 #   just unreal verify physics-only      -> any other word is passed through as a 04 recipe
-# 04 Gazebo DART + Unreal renderer (swap #2); scene=matched|render-only|physics-only
+# 04 Gazebo DART + Unreal renderer (swap #2); scene=matched|render-only|physics-only, camera=overview|closeup|real, dressing=sim2real|bare
 unreal *args:
     #!/usr/bin/env bash
     set -euo pipefail
     cd 04-gazebo-unreal
     set -- {{args}}
     case "${1:-}" in
-      ""|scene=*|matched|render-only|physics-only|camera=*|overview|closeup) exec just run "$@" ;;
+      ""|scene=*|matched|render-only|physics-only|camera=*|overview|closeup|real|dressing=*|sim2real|bare|hud=*) exec just run "$@" ;;
       *) exec just "$@" ;;
     esac
 

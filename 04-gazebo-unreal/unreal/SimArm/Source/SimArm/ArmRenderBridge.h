@@ -17,6 +17,14 @@ enum class ESimArmSceneMode : uint8
     PhysicsOnly,  // cube only in physics: no cube actor here, packet cube has nothing to draw on
 };
 
+/** Render-side set dressing (SPEC "Dressing (sim2real)"); never touches the physics. */
+UENUM()
+enum class ESimArmDressing : uint8
+{
+    Sim2Real,  // props + oak desk + HDRI + painted cube, if `just assets` imported them (default)
+    Bare,      // the plain stage: grey table, template sky, debug-red cube
+};
+
 /**
  * Pure renderer for an arm whose physics runs elsewhere (Gazebo, MuJoCo, ...).
  *
@@ -27,7 +35,7 @@ enum class ESimArmSceneMode : uint8
  * Unreal never simulates anything here: no physics bodies, no collision.
  *
  * Launch arguments: -SceneMode=matched|render-only|physics-only  -PosePort=15700
- *   -Camera=overview|closeup  -ShotDir=DIR  -ShotSimTimes=1,4.5,...  -ShotAfter=SEC
+ *   -Camera=overview|closeup|real  -Dressing=sim2real|bare  -NoOverlay  -ShotDir=DIR  -ShotSimTimes=1,4.5,...  -ShotAfter=SEC
  *   -QuitAfter=SEC  -QuitAfterShots  -StatusFile=PATH
  */
 UCLASS()
@@ -44,6 +52,9 @@ public:
 
     static ESimArmSceneMode ParseSceneMode(const FString& Text, bool& bOutValid);
     static const TCHAR* SceneModeName(ESimArmSceneMode Mode);
+
+    /** -NoOverlay: draw no HUD text (clean "photo" frames). */
+    bool ShowOverlay() const { return !bNoOverlay; }
 
     UPROPERTY(EditAnywhere, Category = "LinkPose")
     int32 PosePort = 15700;
@@ -68,6 +79,7 @@ private:
     void ParseCommandLine();
     bool BuildArm();
     void ApplyZeroPose();
+    void ApplyDressing();
     void BindSceneObjects();
     void ApplyPacket(const SimArm::FLinkPosePacket& Packet);
     void UpdateViewTarget();
@@ -92,6 +104,14 @@ private:
     SimArm::FLinkPoseReceiver Receiver;
     ESimArmSceneMode SceneMode = ESimArmSceneMode::Matched;
     FString CameraTag = TEXT("overview");
+    bool bNoOverlay = false;
+
+    // dressing (what was requested, what the level could give)
+    ESimArmDressing DressingRequested = ESimArmDressing::Sim2Real;
+    ESimArmDressing DressingActive = ESimArmDressing::Bare;
+    int32 DressingProps = 0;
+    bool bDressingHdri = false;
+    FString DressingNote;
 
     // overlay / status
     FString LastSource = TEXT("-");

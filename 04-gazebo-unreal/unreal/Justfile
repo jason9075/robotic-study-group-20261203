@@ -14,6 +14,7 @@ build:
     bash scripts/build.sh
 
 # mesh pipeline, headless: STL -> glTF -> Unreal StaticMesh + build the ArmStage level (-nullrhi, CPU only)
+# includes the sim2real dressing from assets/props (run `just props` first; skipped if missing)
 assets:
     bash scripts/import_assets.sh
 
@@ -32,9 +33,9 @@ probe-live port="15791":
     pid=$!; trap 'kill $pid 2>/dev/null || true' EXIT
     bash scripts/probe.sh --listen 4 --port {{port}}
 
-# WINDOWED renderer for the live talk. mode: matched | render-only | physics-only
-run mode="matched" camera="overview" port="15700":
-    bash scripts/run_renderer.sh --mode {{mode}} --camera {{camera}} --port {{port}}
+# WINDOWED renderer for the live talk. mode: matched | render-only | physics-only; camera overview|closeup|real
+run mode="matched" camera="overview" port="15700" dressing="sim2real":
+    bash scripts/run_renderer.sh --mode {{mode}} --camera {{camera}} --port {{port}} --dressing {{dressing}}
 
 # OFFSCREEN renderer + recording replay -> out/04-gazebo-unreal/unreal_<mode>/*.png (uses the GPU)
 shots mode="matched":

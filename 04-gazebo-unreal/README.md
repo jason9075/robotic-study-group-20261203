@@ -44,6 +44,10 @@ just setup                       # first time: check Gazebo, build the Unreal pr
 just run                         # live demo: matched, Unreal with a window, Gazebo headless looping playback
 just run render-only             # or just run scene=render-only; a second argument closeup switches to the close-up camera
 just run physics-only closeup
+just run real                    # the shared "real" webcam viewpoint (1280x720, HFOV 70 deg); words go in any order
+just run render-only real bare   # dressing=bare: the plain stage (grey table, template sky, debug-red cube)
+just run real hud=off            # no overlay text: a clean "photo"
+just sim2real-shots              # dressed stills + matched run.csv -> out/04-gazebo-unreal/sim2real/ (~8 min, GPU)
 just verify matched              # windowless verification: Unreal -RenderOffscreen + one Gazebo run, screenshots + run.csv
 just verify-all                  # three modes × (5 overview + 2 closeup shots) + summary.json, ~5 minutes
 just summary                     # read the three run.csv files and write out/04-gazebo-unreal/summary.json
@@ -97,6 +101,36 @@ The static cube exists only in Unreal's picture.)
 This demo's design makes the "deliberate" part of option 3 visible: the packet's `objects` are what the physics side knows about, and the rendering side only draws things that have an actor with the same name
 (tag `linkpose:<name>`) in its own scene; anything unmatched is written to `objects_not_drawn` in `unreal_status.json`.
 
+## sim2real dressing: props that only Unreal knows about
+
+`dressing=sim2real` (the default once `just props` downloaded the assets and `just -f unreal/Justfile assets`
+imported them) turns the stage into something close to a webcam photo of a real desk
+(`common/SPEC.md`, "Dressing (sim2real)"):
+
+- 8 real tabletop objects: YCB scans (cracker box, mustard, soup can, mug, banana, apple; CC BY 4.0)
+  and Poly Haven models (screwdrivers, potted plant; CC0), imported from `assets/props/<id>/model.glb`
+  with Interchange glTF and placed from `common/scene.yaml` through the same `ToUnreal` mapping as the arm;
+- an oak-veneer PBR desk (1.40 x 1.10 m, world-metre UVs) with legs, instead of the grey physics-table box;
+- the `university_workshop` HDRI as image-based lighting (a specified-cubemap sky light) and as the visible
+  backdrop, plus one directional key light (2000 lux) for contact shadows, manual exposure (EV100 10.1, what a
+  light meter reads on the desk);
+- the cube as a red-painted 3 cm wooden block (clear-coat paint, wood-grain normal/roughness maps);
+- camera `real`: the shared Logitech-C920-class webcam pose that 02 and 05 also offer.
+
+**The props are Unreal-only. Gazebo never sees them.** This is strategy 3 of the list above,
+"ignore", chosen on purpose and shown on screen: the HUD says
+`dressing: sim2real - 8 props + HDRI, Unreal-only (Gazebo never sees them)` and
+`asset correspondence: purely visual, out of reach -> deliberately ignored by physics`.
+It is safe because every prop footprint lies outside the arm's swept workspace (`dressing.keepout`:
+beyond 0.45 m from the base or behind x = -0.12 m; `just props-layout` checks it against the recorded
+trajectory, closest prop 11.7 cm from the swept footprint). Compare with `render-only`, where the
+ignored object (the cube) *is* in reach and the illusion breaks. Physics is untouched: `run.csv` of a
+dressed `matched` run gives the same 0.3 mm placement error as before (numbers below).
+
+If `assets/props/` is missing the level is built bare, the renderer prints one line
+(`dressing: assets/props missing (run 'just props', then 'just assets'); using the bare scene`) and
+everything else, including camera `real`, works unchanged.
+
 ## Verification results (2026-11-29, RTX 3080 Ti)
 
 All produced by `just verify-all` and `just mujoco-shots`, in `out/04-gazebo-unreal/`:
@@ -109,6 +143,19 @@ All produced by `just verify-all` and `just mujoco-shots`, in `out/04-gazebo-unr
   render-only's `objects_drawn` is empty (no cube in the packets), and physics-only's `objects_not_drawn` is `["cube"]`.
 - Window mode has been run on DISPLAY :0 (`render-only/live/unreal_render-only_after35s.png`, second loop, sim_time 20.7 s),
   and no processes were left behind at the end.
+
+sim2real (`just sim2real-shots`, Gazebo physics, shots at sim_time 8.2 s, all in `out/04-gazebo-unreal/sim2real/`):
+
+- `matched_real.png`: dressed, camera `real`, cube in the jaws over the target. `bare_real.png`: the same frame,
+  `dressing=bare`; `bare_vs_sim2real.png` puts the two side by side.
+- `render-only_real.png`: dressed `render-only`, the painted cube left at its start pose while the arm carries nothing.
+- `overview.png`: dressed `matched`, overview camera (mustard, soup can, screwdrivers and cracker box behind the arm).
+- `matched/run.csv` from the dressed run: 1501 rows, cube lifted to 0.0703 m, placed 0.35 mm from the target
+  (`place_err_xy_m 0.00035`), the same as the bare runs (0.35-0.36 mm across the four runs). Status file:
+  `dressing: sim2real, dressing_props: 8, dressing_hdri: true, objects_drawn: ["cube"]`.
+- Import: all 8 props within 0.001 cm of their `meta.json` bounding boxes; desk and cube textured.
+- Fallback tested by importing with a missing assets root: the level was built bare, the renderer printed the single
+  `dressing: assets/props missing ...` line and camera `real` still worked.
 
 ## Bonus: the same Unreal, with MuJoCo as physics
 
@@ -123,4 +170,10 @@ All produced by `just verify-all` and `just mujoco-shots`, in `out/04-gazebo-unr
 - Unreal has only two cameras, overview / closeup, whose viewpoints differ from Gazebo's Ogre2 cameras (Unreal looks from the +y side, Gazebo from the −y side),
   so they look left-right reversed compared with `out/03-gazebo/*.png`; this is camera placement, not mirroring (the coordinate conversion is verified by `just -f unreal/Justfile probe`).
 - The controller writes `gz sim`'s log to `out/03-gazebo/gz_headless.log` (decided by 03's code).
+- sim2real: the cube's 1 mm edge bevel (`cube_material.bevel_m`) is not modelled (engine cube, sharp edges).
+  Exposure is manual (EV100 ≈ 10.1, metered from the lighting) rather than `auto`: histogram auto exposure came
+  out about 4 stops over in `-RenderOffscreen` shots. The desk legs end on nothing: the floor is the HDRI's own
+  floor at infinity, which reads right from the webcam height but has no contact shadows.
+- `just props` after `just setup` needs `flock /tmp/study-group-gpu.lock just -f unreal/Justfile assets` once more,
+  otherwise the level stays bare (the renderer says so in one line).
 - For Unreal-side details (mesh pipeline, coordinate conversion, parameters) see `unreal/README.md`.

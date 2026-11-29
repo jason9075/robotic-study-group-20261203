@@ -111,6 +111,8 @@ headless and CPU only:
    - checks each imported bounding box against `expected_bounds.json` (tolerance 0.05 cm), which
      catches any axis or unit mistake;
    - builds the `ArmStage` level (see §5);
+   - adds the sim2real dressing (`tools/ue_dressing.py`, from `Robot/dressing_plan.json` written by
+     `tools/prep_dressing.py`; §6 "sim2real dressing"), skipped if `assets/props/` is missing;
    - writes `out/04-gazebo-unreal/import_report.json`. The shell script trusts only this report,
      because `quit_editor()` often exits non-zero.
 
@@ -329,6 +331,30 @@ Demo 04 implements strategy 1 (`matched`) and shows what goes wrong without it i
 modes. It does not implement strategy 2. It makes the strategy-3 decision visible:
 `unreal_status.json` lists every packet object without a matching actor under `objects_not_drawn`.
 
+### sim2real dressing: strategy 3, on purpose
+
+`dressing=sim2real` (default once the assets are imported; `dressing=bare` for the plain stage) adds
+render-side set dressing from `common/scene.yaml` `dressing:` (`common/SPEC.md`, "Dressing (sim2real)"):
+8 tabletop props (YCB scans, CC BY 4.0; Poly Haven models, CC0), an oak PBR desk, the
+`university_workshop` HDRI as sky light and backdrop, a 2000 lux key light, a red-painted wooden cube
+material, and the shared webcam camera `real`. The props exist **only in Unreal**: the Gazebo world
+is generated from the same `scene.yaml` but `build_world.py` ignores `dressing:`, so they are never in
+the packets and never collide. This is strategy 3 decided deliberately, and the HUD says so
+(`dressing: sim2real - 8 props + HDRI, Unreal-only (Gazebo never sees them)` /
+`asset correspondence: purely visual, out of reach -> deliberately ignored by physics`).
+The condition that makes "ignore" safe is reach: every footprint lies beyond 0.45 m from the base or
+behind x = -0.12 m (`dressing.keepout`, checked by `just props-layout` against the swept arm meshes
+of the recorded trajectory; closest prop 11.7 cm away). `render-only` is the counter-example where
+the ignored object is within reach. 05 (Isaac) owns both engines and may give the same props static
+colliders; 04 cannot without strategy 1.
+
+Implementation (details in `unreal/README.md`): `tools/prep_dressing.py` resolves which asset files
+exist into `Robot/dressing_plan.json` and calibrates the HDRI (scaled so its desk irradiance is half
+the key light's) and the manual exposure (EV100 = log2(desk lux / 2.5) ≈ 10.1);
+`tools/ue_dressing.py` imports and places everything, tagging it `dressing` and the bare actors it
+replaces `bare`; `AArmRenderBridge::ApplyDressing()` keeps one set at runtime. Without
+`assets/props/` the level stays bare and the renderer prints one fallback line.
+
 ## 7. Comparison with the uav-world bridge
 
 Reference: `~/projects/uav-world/unreal/UavWorld/Source/UavWorld/GazeboRenderBridge.{h,cpp}` (about
@@ -366,14 +392,16 @@ URDF and the meshes.
 
 **Demo recipes** (`04-gazebo-unreal/Justfile`): `just -f 04-gazebo-unreal/Justfile <recipe>`, or
 `just unreal <recipe>` from the repo root. The root recipe treats an empty argument list, a mode
-(`matched|render-only|physics-only`, also `scene=<mode>`) or a camera as `run`, and passes any other
-word through as a 04 recipe.
+(`matched|render-only|physics-only`, also `scene=<mode>`), a camera (`overview|closeup|real`), a
+dressing (`sim2real|bare`, also `dressing=<d>`) or `hud=on|off` as `run`, and passes any other word
+through as a 04 recipe. `run` and `verify` take these words in any order.
 
 | recipe | what it does | GPU |
 |---|---|---|
 | `setup` | `03-gazebo setup` + `unreal/Justfile setup` (build, import, probe; about 6 min) | no |
-| `run [scene=matched] [camera=overview]` | **live talk**: Unreal window first, then headless Gazebo + controller (loops) + pose publisher. Close the window to stop | yes |
-| `verify [scene] [camera]` | Unreal offscreen + one Gazebo run → `<mode>_[closeup_]tXX.XX.png`, `<mode>/run.csv` (overview only), `<mode>/summary.json` | yes |
+| `run [scene] [camera] [dressing] [hud=off]` | **live talk**: Unreal window first, then headless Gazebo + controller (loops) + pose publisher. Close the window to stop | yes |
+| `verify [scene] [camera] [dressing] [hud=off]` | Unreal offscreen + one Gazebo run → `<mode>_[<camera>_][bare_]tXX.XX.png`, `<mode>/run.csv` (not for closeup), `<mode>/summary.json` | yes |
+| `sim2real-shots [t=8.2]` | four `verify` runs → `sim2real/{render-only_real,overview,bare_real,matched_real}.png`; the last (dressed matched, camera real) leaves `matched/run.csv` | yes |
 | `verify-all` | the three modes × overview (5 shots + run.csv) and closeup (5.7 s, 8.2 s), then `summarize.py`; about 5 min | yes |
 | `summary` | `scripts/summarize.py` → `out/04-gazebo-unreal/summary.json` | no |
 | `mujoco [scene]` | **bonus**: the same Unreal renderer, windowed, driven by `01-mujoco/run.py --publish 127.0.0.1:15700 --loop --no-render` (`--no-cube` for render-only) | yes |
@@ -383,6 +411,7 @@ word through as a 04 recipe.
 ```bash
 just unreal                       # live: matched, overview camera
 just unreal render-only closeup   # or: just unreal scene=render-only
+just unreal real                  # shared webcam viewpoint, dressed; add bare for the plain stage
 just unreal verify physics-only   # headless check of one mode
 just unreal verify-all            # all three modes (also part of the root `just verify-all`)
 just unreal mujoco                # bonus: same renderer, MuJoCo physics
@@ -398,11 +427,11 @@ unattended test of the windowed path `SHOT_AFTER` / `QUIT_AFTER`.
 | recipe | what it does | GPU |
 |---|---|---|
 | `build` | `Build.sh SimArmEditor Linux Development`, log in `out/04-gazebo-unreal/build_editor.log` | no |
-| `assets` | `stl_to_gltf.py` + headless import, bounds check, level build | no (`-nullrhi`) |
+| `assets` | `stl_to_gltf.py` + `prep_dressing.py` + headless import, bounds check, level build incl. sim2real dressing | no (`-nullrhi`, but take the GPU lock) |
 | `probe` | `-run=LinkPoseProbe -SelfTest -Recording=common/recordings/so101_pick.jsonl` | no |
 | `probe-live [port=15791]` | replays the recording at 4× and lets the probe drain it like the renderer | no |
 | `setup` | `build` + `assets` + `probe` | no |
-| `run [mode] [camera] [port]` | windowed renderer only, waiting for packets from any sender | yes |
+| `run [mode] [camera] [port] [dressing]` | windowed renderer only, waiting for packets from any sender | yes |
 | `shots [mode]` / `shots-all` | offscreen renderer + recording replay, PNGs in `out/04-gazebo-unreal/unreal_<mode>/` | yes |
 | `replay [port]` | stand-in physics: loops the MuJoCo recording to UDP | no |
 | `clean` | removes Binaries, Intermediate, Saved, DDC, Content, Robot | no |
@@ -434,6 +463,13 @@ GPU rule (root `Justfile`): never run Unreal and Isaac Sim at the same time (12 
   `matched/run.csv` as "04 DART->Unreal" in `out/compare/summary.md` (0.3 mm, max lift 0.070 m,
   PASS).
 
+**sim2real dressing** (`just unreal sim2real-shots`, `out/04-gazebo-unreal/sim2real/`):
+`matched_real.png`, `render-only_real.png`, `overview.png`, `bare_real.png`, `bare_vs_sim2real.png`
+(sim_time 8.2 s, Gazebo physics). The dressed `matched` run's `run.csv` places the cube 0.35 mm from
+the target (lift 0.0703 m), identical to the bare runs: the dressing never reaches physics. The import
+puts all 8 props within 0.001 cm of their `meta.json` bounds. With `assets/props/` missing the level
+is built bare and the renderer prints one fallback line (tested).
+
 **Bonus: same Unreal renderer, MuJoCo physics.** `just unreal mujoco` (windowed) or
 `just unreal mujoco-shots` (offscreen) replaces the physics process with
 `01-mujoco/run.py --publish` and changes nothing in Unreal. `out/04-gazebo-unreal/same_renderer_two_physics.png`
@@ -445,6 +481,9 @@ physics from rendering in both directions: demo 02 swaps the renderer under MuJo
 the physics under Unreal.
 
 **Known gaps and issues:**
+- sim2real: no cube edge bevel; manual exposure instead of `auto` (histogram auto exposure was about
+  4 stops over in offscreen shots); no floor geometry under the desk with the HDRI (its own floor is
+  the backdrop), so the legs cast no floor shadows.
 - The scene mode is not on the wire, so a mode mismatch between separately started halves goes
   undetected (§6).
 - In `render-only` the renderer's cube is static. If physics ever moves the arm into it, nothing
@@ -455,7 +494,7 @@ the physics under Unreal.
   `matched_t08.20.png` and an earlier MuJoCo shot (its right panel is seq 1393, while the current
   `mujoco_matched_t08.20.png` is newer). `just mujoco-shots` regenerates only the right-hand image.
 - Shots fire on a `sim_time` crossing, so they land up to one packet late (8.210 s for 8.2 s).
-- `verify` writes `run.csv` only for the overview camera; the closeup runs log to
+- `verify` writes `run.csv` for the overview and real cameras; the closeup runs log to
   `controller_closeup.log` only.
 - The controller is demo 03 code, so its gz server log goes to `out/03-gazebo/gz_headless.log` and
   overwrites demo 03's.

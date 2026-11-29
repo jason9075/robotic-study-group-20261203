@@ -87,6 +87,19 @@ void AArmRenderBridge::ParseCommandLine()
     }
     FParse::Value(Cmd, TEXT("PosePort="), PosePort);
     FParse::Value(Cmd, TEXT("Camera="), CameraTag);
+    bNoOverlay = FParse::Param(Cmd, TEXT("NoOverlay"));
+    if (FParse::Value(Cmd, TEXT("Dressing="), Text))
+    {
+        const FString T = Text.ToLower();
+        if (T == TEXT("bare"))
+        {
+            DressingRequested = ESimArmDressing::Bare;
+        }
+        else if (T != TEXT("sim2real"))
+        {
+            UE_LOG(LogArmRender, Error, TEXT("unknown -Dressing=%s (use sim2real|bare); using sim2real"), *Text);
+        }
+    }
     FParse::Value(Cmd, TEXT("ShotDir="), ShotDir);
     FParse::Value(Cmd, TEXT("StatusFile="), StatusFile);
     FParse::Value(Cmd, TEXT("ShotAfter="), ShotAfter);
@@ -124,6 +137,7 @@ void AArmRenderBridge::BeginPlay()
     {
         ApplyZeroPose();
     }
+    ApplyDressing();  // before BindSceneObjects: physics-only may still delete the (re-dressed) cube
     BindSceneObjects();
 
     FString Error;
@@ -133,8 +147,9 @@ void AArmRenderBridge::BeginPlay()
         UE_LOG(LogArmRender, Error, TEXT("%s"), *Error);
     }
     UE_LOG(LogArmRender, Display,
-        TEXT("ArmRenderBridge: mode=%s port=%d links=%d visuals=%d missing_meshes=%d camera=%s"),
-        SceneModeName(SceneMode), PosePort, LinkComponents.Num(), VisualsBuilt, MeshesMissing, *CameraTag);
+        TEXT("ArmRenderBridge: mode=%s port=%d links=%d visuals=%d missing_meshes=%d camera=%s dressing=%s props=%d"),
+        SceneModeName(SceneMode), PosePort, LinkComponents.Num(), VisualsBuilt, MeshesMissing, *CameraTag,
+        DressingActive == ESimArmDressing::Sim2Real ? TEXT("sim2real") : TEXT("bare"), DressingProps);
 }
 
 void AArmRenderBridge::EndPlay(const EEndPlayReason::Type Reason)
@@ -228,6 +243,84 @@ void AArmRenderBridge::ApplyZeroPose()
         {
             (*Comp)->SetWorldTransform(SimArm::ToUnreal(Pair.Value.GetLocation(), Pair.Value.GetRotation()));
         }
+    }
+}
+
+void AArmRenderBridge::ApplyDressing()
+{
+    // tools/ue_dressing.py put both looks in the level: actors tagged "dressing" (props, desk, HDRI
+    // sky, key light, ...) and the bare actors they replace, tagged "bare". Keep one set. The props
+    // are Unreal-only: Gazebo never sees them (asset correspondence: purely visual, out of reach, so
+    // "deliberately ignored" by the physics side). Robot/dressing_level.json says what was imported.
+    TSharedPtr<FJsonObject> Level;
+    FString Text;
+    if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Robot/dressing_level.json"))))
+    {
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Level);
+    }
+    TArray<AActor*> Dressed, Bare;
+    for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+    {
+        if (It->ActorHasTag(TEXT("dressing")))
+        {
+            Dressed.Add(*It);
+        }
+        else if (It->ActorHasTag(TEXT("bare")))
+        {
+            Bare.Add(*It);
+        }
+    }
+    const bool bPresent = Level.IsValid() && Level->GetBoolField(TEXT("present")) && !Dressed.IsEmpty();
+    const TArray<TSharedPtr<FJsonValue>>* Missing = nullptr;
+    const int32 NumMissing = Level.IsValid() && Level->TryGetArrayField(TEXT("missing"), Missing) ? Missing->Num() : 0;
+
+    if (DressingRequested == ESimArmDressing::Sim2Real && bPresent)
+    {
+        DressingActive = ESimArmDressing::Sim2Real;
+        for (AActor* A : Bare)
+        {
+            A->Destroy();
+        }
+        DressingProps = Level->GetArrayField(TEXT("props")).Num();
+        bDressingHdri = Level->GetBoolField(TEXT("hdri"));
+        // The renderer cube keeps its physics size; only its look changes (tag "dressmat:<material>").
+        for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+        {
+            for (const FName& Tag : It->Tags)
+            {
+                const FString T = Tag.ToString();
+                if (!T.StartsWith(TEXT("dressmat:")))
+                {
+                    continue;
+                }
+                if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *T.RightChop(9)))
+                {
+                    TArray<UStaticMeshComponent*> Comps;
+                    It->GetComponents(Comps);
+                    for (UStaticMeshComponent* C : Comps)
+                    {
+                        C->SetMaterial(0, Mat);
+                    }
+                }
+            }
+        }
+        if (NumMissing > 0)
+        {
+            DressingNote = FString::Printf(TEXT("%d asset file(s) missing (run 'just props', then 'just assets'); drawing the rest"), NumMissing);
+            UE_LOG(LogArmRender, Warning, TEXT("dressing: %s"), *DressingNote);
+        }
+        return;
+    }
+    DressingActive = ESimArmDressing::Bare;
+    for (AActor* A : Dressed)
+    {
+        A->Destroy();
+    }
+    if (DressingRequested == ESimArmDressing::Sim2Real)
+    {
+        // SPEC fallback: exactly one line, then the bare scene.
+        DressingNote = TEXT("assets/props missing (run 'just props', then 'just assets'); using the bare scene");
+        UE_LOG(LogArmRender, Warning, TEXT("dressing: %s"), *DressingNote);
     }
 }
 
@@ -487,6 +580,16 @@ void AArmRenderBridge::GetOverlayLines(TArray<FString>& OutLines) const
                           : SceneMode == ESimArmSceneMode::PhysicsOnly ? TEXT("cube only in physics (touchable, not visible)")
                           : TEXT("cube in both, driven by packets");
     OutLines.Add(FString::Printf(TEXT("scene mode: %s - %s"), SceneModeName(SceneMode), ModeText));
+    if (DressingActive == ESimArmDressing::Sim2Real)
+    {
+        OutLines.Add(FString::Printf(TEXT("dressing: sim2real - %d props%s, Unreal-only (Gazebo never sees them)"),
+            DressingProps, bDressingHdri ? TEXT(" + HDRI") : TEXT("")));
+        OutLines.Add(TEXT("  asset correspondence: purely visual, out of reach -> deliberately ignored by physics"));
+    }
+    else
+    {
+        OutLines.Add(DressingNote.IsEmpty() ? FString(TEXT("dressing: bare")) : FString::Printf(TEXT("dressing: bare - %s"), *DressingNote));
+    }
     if (!StartupError.IsEmpty())
     {
         OutLines.Add(FString::Printf(TEXT("ERROR: %s"), *StartupError));
@@ -517,6 +620,12 @@ void AArmRenderBridge::WriteStatus() const
     LinkComponents.GetKeys(LinkNames);
     Status->SetStringField(TEXT("scene_mode"), SceneModeName(SceneMode));
     Status->SetNumberField(TEXT("pose_port"), PosePort);
+    Status->SetStringField(TEXT("camera"), CameraTag);
+    Status->SetStringField(TEXT("dressing_requested"), DressingRequested == ESimArmDressing::Sim2Real ? TEXT("sim2real") : TEXT("bare"));
+    Status->SetStringField(TEXT("dressing"), DressingActive == ESimArmDressing::Sim2Real ? TEXT("sim2real") : TEXT("bare"));
+    Status->SetNumberField(TEXT("dressing_props"), DressingProps);
+    Status->SetBoolField(TEXT("dressing_hdri"), bDressingHdri);
+    Status->SetStringField(TEXT("dressing_note"), DressingNote);
     Status->SetStringField(TEXT("startup_error"), StartupError);
     Status->SetNumberField(TEXT("visuals_built"), VisualsBuilt);
     Status->SetNumberField(TEXT("meshes_missing"), MeshesMissing);
