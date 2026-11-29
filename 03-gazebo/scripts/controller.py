@@ -152,7 +152,7 @@ class Run:
         return {"rows": len(rows), "grid_rows_exact": exact, "joint_samples": len(js), "cube_samples": len(cs)}
 
 
-def reset_cube(node):
+def reset_cube(node, offset=(0.0, 0.0)):
     """Put the cube back at its start pose (loop mode). No-op when Gazebo has no cube (render-only)."""
     import yaml
     from gz.msgs10.boolean_pb2 import Boolean
@@ -160,22 +160,27 @@ def reset_cube(node):
     c = yaml.safe_load((G.ROOT / "common/scene.yaml").read_text())["cube"]
     req = Pose()
     req.name = c["name"]
-    req.position.x, req.position.y, req.position.z = c["start"]["p"]
+    x, y, z = c["start"]["p"]
+    req.position.x, req.position.y, req.position.z = x + offset[0], y + offset[1], z
     req.orientation.w, req.orientation.x, req.orientation.y, req.orientation.z = c["start"]["q"]
     node.request(f"/world/{G.WORLD}/set_pose", req, Pose, Boolean, 2000)
 
 
 def gui_screenshot(node, out_dir: Path, log=print):
     """Ask the gz GUI's Screenshot plugin (service /gui/screenshot) to save the 3D view.
-    The request string is a *directory*; the plugin names the file by wall-clock time."""
-    from gz.msgs10.boolean_pb2 import Boolean
-    from gz.msgs10.stringmsg_pb2 import StringMsg
+
+    The request string is a *directory*; the plugin names the file by wall-clock time. The plugin
+    only answers after the next GUI frame (often later than any sane timeout), and a blocking
+    request from the Python bindings stalls our subscriber callbacks -> no joint commands for that
+    long. So we fire the `gz service` CLI as a detached child process and never wait for it.
+    """
+    import subprocess
     d = out_dir / "gui"
     d.mkdir(parents=True, exist_ok=True)
-    req = StringMsg()
-    req.data = str(d)
-    ok, rep = node.request("/gui/screenshot", req, StringMsg, Boolean, 10000)
-    log(f"[controller] GUI screenshot request -> {d} ({'ok' if ok and rep.data else 'failed'})")
+    subprocess.Popen(["gz", "service", "-s", "/gui/screenshot", "--reqtype", "gz.msgs.StringMsg",
+                      "--reptype", "gz.msgs.Boolean", "--timeout", "10000", "--req", f'data: "{d}"'],
+                     env=G.gz_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log(f"[controller] GUI screenshot requested -> {d}/<timestamp>.png")
 
 
 def run_once(node, args, traj, csv_path, shots_dir, log=print) -> dict:
@@ -203,14 +208,19 @@ def run_once(node, args, traj, csv_path, shots_dir, log=print) -> dict:
     time.sleep(0.2)
     with run.lock:
         run.t0 = run.sim_t
-    if run.t0 > 0:
-        reset_cube(node)
+    if run.t0 > 0 or args.cube_offset:
+        reset_cube(node, args.cube_offset or (0.0, 0.0))
+        time.sleep(0.2)
     run.send_targets(0.0)                       # controllers hold home from the first step
     time.sleep(0.3 if shots_dir is None else 1.5)  # let camera subscriptions connect
     with run.lock:
         run.active = True
-    G.world_control(node, pause=False)
+    # Unpause WITHOUT blocking: with the GUI attached the server answers the control request only
+    # after ~3 s, and a blocking request from the Python bindings also blocks our subscriber
+    # callbacks -> the first ~3 s of commands were lost. The `gz service` CLI in a child process
+    # does not hold up this process.
     wall0 = time.time()
+    G.world_control_async(pause=False)
     last_print = -1
     while True:
         with run.lock:
@@ -220,10 +230,10 @@ def run_once(node, args, traj, csv_path, shots_dir, log=print) -> dict:
             break
         if time.time() - wall0 > t_end * 6 + 30:
             raise RuntimeError(f"timeout: sim time stuck at {t:.3f}")
-        if args.gui_shot is not None and shots_dir is not None and not getattr(run, "gui_shot_done", False) \
+        if args.gui_shot is not None and args.first_loop and not getattr(run, "gui_shot_done", False) \
                 and t >= args.gui_shot:
             run.gui_shot_done = True
-            gui_screenshot(node, shots_dir, log)
+            gui_screenshot(node, args.gui_shot_dir, log)
         if int(t) != last_print and t >= 0:
             last_print = int(t)
             if args.verbose:
@@ -237,7 +247,7 @@ def run_once(node, args, traj, csv_path, shots_dir, log=print) -> dict:
         node.unsubscribe(f"/cam/{cam}") if shots_dir is not None else None
     node.unsubscribe(f"/world/{G.WORLD}/model/{G.MODEL}/joint_state")
     node.unsubscribe("/model/cube/pose")
-    info = {"wall_s": round(wall, 2), "rtf": round(t_end / wall, 3), "commands": run.n_cmd}
+    info = {"t0_sim": round(run.t0, 3), "wall_s": round(wall, 2), "rtf": round(t_end / wall, 3), "commands": run.n_cmd}
     with run.lock:
         last_cube = run.cube_rows[max(run.cube_rows)] if run.cube_rows else None
         zmax = max(r[2] for r in run.cube_rows.values()) if run.cube_rows else None
@@ -261,15 +271,21 @@ def main():
     ap.add_argument("--scene", choices=G.SCENES, default="matched")
     ap.add_argument("--control", choices=["velocity", "pid"], default="velocity",
                     help="joint controller mode baked into the generated model (with --launch)")
+    ap.add_argument("--detector", choices=["", "ode", "bullet", "fcl", "dart"], default="",
+                    help="DART collision detector baked into the generated world (with --launch)")
+    ap.add_argument("--pad-twist", type=float, help="moving-jaw pad rotation [rad] (with --launch; default -0.2, 0 = 01-mujoco pads)")
     ap.add_argument("--csv", type=Path, help="write the SPEC run.csv here")
     ap.add_argument("--shots", type=Path, help="save camera screenshots + frames/ here")
     ap.add_argument("--loop", action="store_true", help="repeat forever (live talk)")
     ap.add_argument("--publish", metavar="HOST:PORT", help="also stream link-pose-v1 over UDP")
+    ap.add_argument("--cube-offset", type=lambda s: tuple(float(v) for v in s.split(",")), metavar="DX,DY",
+                    help="robustness test: move the cube start by DX,DY metres (via set_pose)")
     ap.add_argument("--hold", type=float, default=1.0, help="seconds logged after the last keyframe")
     ap.add_argument("--step", type=float, default=0.002, help="physics step of the world [s]")
     ap.add_argument("--partition", help="gz transport partition (default $GZ_PARTITION or 'so101')")
     ap.add_argument("--gui-shot", type=float, metavar="T",
-                    help="GUI mode: save a screenshot of the gz GUI window at trajectory time T (first loop)")
+                    help="GUI mode: save a screenshot of the gz GUI window at trajectory time T (first loop) "
+                         "into <--shots or out/03-gazebo>/gui/")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
@@ -285,9 +301,17 @@ def main():
 
     server = None
     if args.launch != "none":
+        probe = Node()
+        t_wait = time.time() + 15
+        while f"/world/{G.WORLD}/control" in probe.service_list() and time.time() < t_wait:
+            time.sleep(0.5)   # a previous world on this partition is still shutting down
+        if f"/world/{G.WORLD}/control" in probe.service_list():
+            sys.exit(f"another '{G.WORLD}' world is already running on GZ_PARTITION="
+                     f"{G.gz_env(args.partition)['GZ_PARTITION']}; stop it (just stop) or use --partition")
         G.OUT.mkdir(parents=True, exist_ok=True)
         server = G.launch_server(args.scene, gui=(args.launch == "gui"), log_path=G.OUT / f"gz_{args.launch}.log",
-                                 partition=args.partition, control=args.control)
+                                 partition=args.partition, control=args.control,
+                                 detector=args.detector, pad_twist=args.pad_twist)
         print(f"[controller] launched gz sim ({args.launch}, scene={args.scene}), pid {server.pid}")
     pub = None
     try:
@@ -302,11 +326,18 @@ def main():
             pub.start()
             print(f"[controller] streaming link-pose-v1 to {args.publish}")
         traj = G.Trajectory()
+        args.gui_shot_dir = args.shots or G.OUT
+        if args.launch == "gui" and args.shots:
+            # Offscreen camera sensors + GUI in one server stalls the first seconds of the run
+            # (observed: the first ~3 s of commands are lost). The GUI is the renderer here anyway.
+            print("[controller] --shots is ignored in GUI mode (use --gui-shot T for a GUI screenshot)")
+            args.shots = None
         n = 0
         while True:
             n += 1
             csv = args.csv if n == 1 else None    # only the first loop writes the log
             shots = args.shots if n == 1 else None
+            args.first_loop = n == 1
             info = run_once(node, args, traj, csv, shots)
             print(f"[controller] run {n} done: " + json.dumps(info))
             if csv is not None:

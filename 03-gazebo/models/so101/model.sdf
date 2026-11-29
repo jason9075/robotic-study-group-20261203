@@ -381,7 +381,7 @@
         </material>
       </visual>
       <collision name="moving_jaw_pad">
-        <pose>-0.0077 -0.0556 0.0188 -1.57079633 0 0</pose>
+        <pose>-0.0077 -0.0556 0.0188 -1.57079633 0 -0.2</pose>
         <geometry>
           <box>
             <size>0.006 0.015 0.042</size>

@@ -11,7 +11,8 @@ Design notes (physics vs. rendering):
   * VISUALS are the URDF STL meshes, unchanged (this is all the Ogre2 renderer sees).
   * COLLISIONS are NOT the meshes. Like 01-mujoco, only the jaws collide, through primitive boxes
     (an inner pad + a fingertip block per jaw), copied from 01-mujoco/model/so101.xml so both
-    engines grasp with the same geometry. Mesh-mesh contact in DART (ODE/FCL detector) is slow and
+    engines grasp with the same geometry -- except that the moving-jaw pad is turned by PAD_TWIST
+    so the two pads are parallel while holding the cube (see PAD_TWIST). Mesh-mesh contact in DART (ODE/FCL detector) is slow and
     the fixed jaw's mesh would make contact patches jitter; boxes give clean box-box contacts.
   * Every revolute joint gets a gz-sim JointPositionController (see GAINS below).
 """
@@ -39,9 +40,10 @@ SCENES = ("matched", "physics-only", "render-only")
 # JointPositionController is used with <use_velocity_commands>: the plugin turns the position
 # error into a joint *velocity* command, and DART realises it as a SERVO actuator whose torque is
 # clamped to the joint's <effort> limit. That is how a hobby servo (STS3215) behaves: stiff
-# position hold, bounded torque. We tried the plain force-PID mode first; with DART's explicit
-# PID force at a 2 ms step the light wrist/jaw links (I ~ 1e-5 kg m^2) need kp < ~5 to stay
-# stable, which then sags under gravity by several degrees (see README "what we tried").
+# position hold, bounded torque. The plain force-PID mode with 01-mujoco's gains is kept as
+# `--control pid` for comparison: in DART it stays stable but lags by up to ~7 deg on the arm and
+# the gripper barely follows, and the grasp fails (README, "what we tried"). MuJoCo's position
+# actuators get away with those gains thanks to armature (rotor inertia) and implicit damping.
 #   effort : torque limit [N m] (URDF says 10 for every joint; we lower it so the gripper squeezes
 #            the cube with a realistic force, same ballpark as the MuJoCo forcerange)
 #   vmax   : max commanded joint speed [rad/s] (cmd_max/cmd_min in velocity mode)
@@ -69,17 +71,27 @@ PID_GAINS = {
     "gripper":       (30.0,  1.0),
 }
 CONTROL = "velocity"   # set by --control
+# DART collision detector: "" keeps gz-physics' default (ode). With the parallel jaw pads below
+# (PAD_TWIST) ode, bullet and fcl all hold the cube steadily; see README "what we tried".
+DETECTOR = ""          # set by --detector
 
 # Jaw collision boxes, in the URDF link frames (copied from 01-mujoco/model/so101.xml).
 # (link, name, xyz, rpy, full size)
 PADS = [
     ("gripper_link", "fixed_jaw_pad", (-0.0125, 0, -0.079), (0, 0, 0), (0.006, 0.015, 0.042)),
     ("gripper_link", "fixed_jaw_tip", (-0.016, 0, -0.098), (0, 0, 0), (0.014, 0.014, 0.008)),
-    ("moving_jaw_so101_v1_link", "moving_jaw_pad", (-0.0077, -0.0556, 0.0188), (-math.pi / 2, 0, 0),
+    ("moving_jaw_so101_v1_link", "moving_jaw_pad", (-0.0077, -0.0556, 0.0188), (-math.pi / 2, 0, "TWIST"),
      (0.006, 0.015, 0.042)),
     ("moving_jaw_so101_v1_link", "moving_jaw_tip", (-0.0042, -0.0746, 0.0188), (-math.pi / 2, 0, 0),
      (0.014, 0.014, 0.008)),
 ]
+# PAD_TWIST: the moving-jaw pad is rotated about the jaw joint axis so that its face is PARALLEL
+# to the fixed-jaw pad at the holding angle (gripper ~0.2 rad), instead of at gripper = 0 as in
+# 01-mujoco. With the original pads the faces meet at ~11 deg, DART's box-box contact collapses to
+# ~1 point per jaw, nothing resists rotation about the squeeze axis (DART has no torsional
+# friction; MuJoCo's condim=4 does) and the cube swings like a pendulum by up to ~50 deg during the
+# carry. Parallel faces give a 4-point face contact per jaw: the swing drops to ~1 deg.
+PAD_TWIST = -0.2
 PAD_MU = 1.0   # jaw pad friction (DART takes the min of the pair, so the cube's 1.0 is the binding value)
 
 MATERIALS = {"3d_printed": (1.0, 0.82, 0.12, 1.0), "sts3215": (0.1, 0.1, 0.1, 1.0)}
@@ -169,7 +181,8 @@ def build_model() -> Path:
             if lname != name:
                 continue
             col = sub(link, "collision", name=pname)
-            sub(col, "pose", f(tuple(xyz) + tuple(rpy)))
+            rpy = tuple(PAD_TWIST if v == "TWIST" else v for v in rpy)
+            sub(col, "pose", f(tuple(xyz) + rpy))
             sub(sub(sub(col, "geometry"), "box"), "size", f(size))
             surface(col, PAD_MU)
 
@@ -264,6 +277,9 @@ def build_world(scene_mode: str) -> Path:
     sub(ph, "max_step_size", phys["timestep"])
     sub(ph, "real_time_factor", 1.0)
     sub(ph, "real_time_update_rate", round(1.0 / phys["timestep"]))
+    if DETECTOR:
+        dart = sub(ph, "dart")
+        sub(dart, "collision_detector", DETECTOR)
     sub(w, "gravity", f(phys["gravity"]))
 
     for fn, nm, extra in [
@@ -320,7 +336,7 @@ def build_world(scene_mode: str) -> Path:
     sub(anc, "line", own="bottom", target="bottom")
     sub(wc, "play_pause", "true")
     sub(wc, "step", "true")
-    sub(wc, "start_paused", "false")
+    sub(wc, "start_paused", "true")   # the controller unpauses at trajectory t = 0
     ws = sub(gui, "plugin", filename="WorldStats", name="World stats")
     wsg = sub(ws, "gz-gui")
     sub(wsg, "title", "World stats")
@@ -453,13 +469,19 @@ def quat_to_rpy(q):
 
 
 def main():
+    global CONTROL, DETECTOR, PAD_TWIST
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scene", choices=SCENES + ("all",), default="all")
     ap.add_argument("--control", choices=["velocity", "pid"], default="velocity",
                     help="JointPositionController mode (default velocity = servo-like, see GAINS)")
+    ap.add_argument("--pad-twist", type=float, default=PAD_TWIST,
+                    help="moving-jaw pad rotation [rad]; 0 = same pads as 01-mujoco")
+    ap.add_argument("--detector", choices=["", "ode", "bullet", "fcl", "dart"], default="",
+                    help="DART collision detector ('' = gz-physics default, which is ode)")
     a = ap.parse_args()
-    global CONTROL
+    PAD_TWIST = a.pad_twist
     CONTROL = a.control
+    DETECTOR = a.detector
     print("wrote", build_model().relative_to(ROOT))
     for s in SCENES if a.scene == "all" else (a.scene,):
         print("wrote", build_world(s).relative_to(ROOT))

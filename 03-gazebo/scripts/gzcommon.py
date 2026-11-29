@@ -48,13 +48,16 @@ def world_file(scene: str) -> Path:
 
 
 def launch_server(scene: str, gui: bool, log_path: Path | None = None, verbose: int = 2,
-                  partition: str | None = None, control: str = "velocity") -> subprocess.Popen:
+                  partition: str | None = None, control: str = "velocity",
+                  detector: str = "", pad_twist: float | None = None) -> subprocess.Popen:
     """Start gz sim PAUSED (the controller unpauses at trajectory t = 0).
 
     headless: `gz sim -s --headless-rendering` (server only; Ogre2 cameras render offscreen via EGL)
     gui:      `gz sim` (server + Ogre2 GUI window)
     """
-    subprocess.run(["python3", str(DEMO / "scripts/build_world.py"), "--scene", scene, "--control", control],
+    subprocess.run(["python3", str(DEMO / "scripts/build_world.py"), "--scene", scene, "--control", control,
+                    "--detector", detector]
+                   + ([] if pad_twist is None else ["--pad-twist", str(pad_twist)]),
                    check=True, stdout=subprocess.DEVNULL)
     cmd = ["gz", "sim", "-v", str(verbose)]
     cmd += ["-s", "--headless-rendering"] if not gui else []
@@ -117,6 +120,14 @@ def world_control(node, *, pause: bool | None = None, reset: bool = False, multi
         req.multi_step = multi_step
     ok, rep = node.request(f"/world/{WORLD}/control", req, WorldControl, Boolean, timeout_ms)
     return bool(ok and rep.data)
+
+
+def world_control_async(pause: bool, partition: str | None = None):
+    """Fire-and-forget pause/unpause through the `gz service` CLI (see controller.run_once)."""
+    return subprocess.Popen(
+        ["gz", "service", "-s", f"/world/{WORLD}/control", "--reqtype", "gz.msgs.WorldControl",
+         "--reptype", "gz.msgs.Boolean", "--timeout", "10000", "--req", f"pause: {str(pause).lower()}"],
+        env=gz_env(partition), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def wait_for_service(node, name: str, timeout: float = 60.0) -> bool:

@@ -27,6 +27,11 @@ build control="velocity":
 run scene="matched":
     {{py}} scripts/controller.py --launch gui --scene {{scene}} --loop -v
 
+# GUI, one run, logs out/03-gazebo/gui/run_gui.csv and saves a GUI screenshot at t = 8 s (carry)
+run-once scene="matched":
+    mkdir -p {{out}}/gui
+    {{py}} scripts/controller.py --launch gui --scene {{scene}} --csv {{out}}/gui/run_gui.csv --gui-shot 8.0
+
 # GUI + stream link-pose-v1 to an external renderer (e.g. demo 04 Unreal)
 run-publish scene="matched" addr="127.0.0.1:15700":
     {{py}} scripts/controller.py --launch gui --scene {{scene}} --loop --publish {{addr}}
@@ -78,6 +83,12 @@ pid:
     -{{py}} scripts/controller.py --launch headless --control pid --csv {{out}}/variants/pid.csv
     -{{py}} scripts/check_run.py {{out}}/variants/pid.csv
     {{py}} scripts/build_world.py --control velocity > /dev/null
+
+# comparison run with 01-mujoco's original jaw pads (not parallel when holding): the cube swings in the grip
+pads-original gui="false":
+    mkdir -p {{out}}/variants
+    {{ if gui == "true" { py + " scripts/controller.py --launch gui --pad-twist 0 --loop -v" } else { py + " scripts/controller.py --launch headless --pad-twist 0 --csv " + out + "/variants/pads_original.csv" } }}
+    {{py}} scripts/build_world.py > /dev/null
 
 # overlay this run with 01-mujoco (and any other run.csv) -> out/03-gazebo/compare.png
 compare *csvs="":
