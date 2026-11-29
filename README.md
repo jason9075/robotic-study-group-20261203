@@ -101,7 +101,7 @@ just mujoco                  # no recipe given: list all recipes of that demo
 just verify-all              # run each demo's headless verification in sequence (GPU-heavy ones never run concurrently), then compare
 just compare                 # overlay run.csv of 01/03/04-matched/05 -> out/compare/compare.png + summary.md
 just stop                    # clean up processes demos may have left behind
-just notify "訊息"           # post a one-line progress message to Discord (webhook is in .env; do not print it)
+just notify "message"        # post a one-line progress message to Discord (webhook is in .env; do not print it)
 ```
 
 First-time use: `just setup` (01's uv environment, 03's Gazebo check, 02's Bevy build).
