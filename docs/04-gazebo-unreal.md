@@ -1,81 +1,97 @@
 # Demo 04: Gazebo (DART) physics + Unreal Engine 5.8 rendering
 
-**Status (2026-11-29):** The Unreal side is built and checked headless. `SimArmEditor` compiles,
-the mesh import and `ArmStage` level build succeed (13 meshes, bounds error < 1e-4 cm), and the
-CPU-only probe passes 18/18 checks, including live UDP against the MuJoCo recording
-(`out/04-gazebo-unreal/{build_editor.log,import_report.json,probe_report.json}`).
-**Not yet verified at runtime:** the renderer has not been shown drawing a frame, windowed or
-offscreen (`out/04-gazebo-unreal/unreal_physics-only/` is empty, and no screenshots exist yet).
-Gazebo -> Unreal has not been run end to end, and none of the three scene modes has been seen in
-Unreal. The top-level `04-gazebo-unreal/Justfile` that the root `just unreal ...` delegates to does
-not exist yet. Another agent is still finishing this demo, so this page describes the code as it
-stands now.
+**Status (2026-11-29, final):** built and verified end to end. This page describes the code as
+committed in `331f54b` ("04-gazebo-unreal: Gazebo -> link-pose-v1 -> Unreal orchestration, three
+scene modes verified") and `9e8d1fe` (root `just unreal` / `just compare` integration), with the
+Gazebo side from `e8d3a97` (demo 03). Verified results are in `out/04-gazebo-unreal/`:
+- Headless checks: `SimArmEditor` compiles, the mesh import and `ArmStage` level build succeed
+  (13 meshes, bounds error < 1e-4 cm), and the CPU-only probe passes 18/18
+  (`build_editor.log`, `import_report.json`, `probe_report.json`).
+- Real Gazebo -> Unreal runs for all three scene modes, rendered offscreen with Lumen on an
+  RTX 3080 Ti (`<mode>_t*.png`, `<mode>_closeup_t*.png`, `modes_grid.png`), each with the Gazebo
+  physics log (`<mode>/run.csv`) and the renderer's own status (`<mode>/unreal_*/unreal_status.json`).
+- A windowed live run on DISPLAY :0 (`render-only/live/`).
+- Bonus: the same Unreal renderer driven by MuJoCo instead of Gazebo (`same_renderer_two_physics.png`).
 
 ---
 
 ## 1. Overview
 
 Demo 04 is the second "renderer swap" in the talk. Physics is Gazebo Harmonic with DART, using the
-same world, controller and SO-101 model as demo 03. Rendering is Unreal Engine 5.8 with Lumen GI and
-reflections. The only link between the two is the `link-pose-v1` UDP stream defined in
+same world, controller and SO-101 model as demo 03 (unchanged). Rendering is Unreal Engine 5.8 with
+Lumen GI and reflections. The only link between the two is the `link-pose-v1` UDP stream defined in
 `common/SPEC.md`.
 
 Unreal does **no physics for the arm or the cube**. It has no physics bodies, and collision is off on
-every mesh it spawns or touches (`ArmRenderBridge.cpp:204`, `:288`; `tools/ue_import_assets.py`
+every mesh it spawns or touches (`ArmRenderBridge.cpp:205`, `:289`; `tools/ue_import_assets.py`
 `spawn_box`). It parses the URDF itself only to learn which meshes belong to which link and where
 they sit (`<visual>` origins and colours). It never sees the physics model. Gazebo's GUI is not used
-in this demo: Gazebo runs as a headless server (`just -f 03-gazebo/Justfile serve`).
+in this demo: `04-gazebo-unreal/scripts/run_demo.sh` starts Gazebo as a headless server through
+demo 03's `controller.py --launch headless --publish ...`, on its own transport partition
+`GZ_PARTITION=so101_04`.
 
 ## 2. Architecture
 
 ```
- PHYSICS (03-gazebo, headless)                         RENDERING (04-gazebo-unreal/unreal/SimArm)
+ PHYSICS (03-gazebo code, headless)                    RENDERING (04-gazebo-unreal/unreal/SimArm)
  ┌──────────────────────────────────────┐              ┌───────────────────────────────────────────────┐
  │ gz sim server, world so101_pick_<mode>│              │ UnrealEditor -game  /Game/SimArm/Maps/ArmStage │
  │  DART 2 ms step, JointPositionCtrl    │              │                                               │
  │  SceneBroadcaster -> /world/so101_pick│              │ AArmRenderBridge::Tick  (TG_PrePhysics)        │
- │                     /pose/info ~60 Hz │              │  1 FLinkPoseReceiver::Drain()                  │
+ │                     /pose/info ~55 Hz │              │  1 FLinkPoseReceiver::Drain()                  │
  │            │                          │              │      read every queued datagram,               │
  │            ▼                          │  UDP JSON    │      keep only the newest   (LinkPose.cpp:290) │
  │ pose_publisher.py (PosePublisher)     │ link-pose-v1 │  2 FLinkPosePacket::Parse, schema check        │
- │  scene/info -> id -> link name map    │ ───────────▶ │  3 ApplyPacket            (ArmRenderBridge:335)│
+ │  scene/info -> id -> link name map    │ ───────────▶ │  3 ApplyPacket            (ArmRenderBridge:343)│
  │  link pose = model pose ∘ link pose   │ 127.0.0.1:   │     links[name] -> Link_<name> SceneComponent  │
- │  objects = non-static models (cube)   │   15700      │        SetWorldTransform(ToUnreal(p, q))       │
- │  one datagram per pose/info message   │              │        └ Vis_<link>_<i>_<mesh> StaticMesh      │
+ │  objects = non-static models (cube)   │ 15700 live / │        SetWorldTransform(ToUnreal(p, q))       │
+ │  one datagram per pose/info message   │ 15704 verify │        └ Vis_<link>_<i>_<mesh> StaticMesh      │
  └──────────────────────────────────────┘              │          (relative = ToUnreal(visual origin))  │
    started by controller.py --publish                  │     objects[name] -> actor tagged linkpose:name│
-                                                       │  4 overlay HUD, sim_time-keyed screenshots,    │
+   (GZ_PARTITION=so101_04)                             │  4 overlay HUD, sim_time-keyed screenshots,    │
                                                        │    unreal_status.json                          │
-                                                       │ view: fixed CameraActor (tag overview|closeup) │
-                                                       │ windowed, or -RenderOffscreen for shots        │
+            both launched, in this order, by           │ view: fixed CameraActor (tag overview|closeup) │
+            04-gazebo-unreal/scripts/run_demo.sh       │ windowed, or -RenderOffscreen for shots        │
                                                        └───────────────────────────────────────────────┘
 ```
 
+- **Orchestration:** `scripts/run_demo.sh live|verify <mode> <camera>` starts Unreal first and waits
+  until its log shows `ArmRenderBridge: mode=` (cold start about 25 s), then starts Gazebo. The same
+  `<mode>` goes to both sides (`--scene` for the controller, `--mode` for the renderer). `live` loops
+  the trajectory with a window and stops everything when the window is closed. `verify` renders
+  offscreen, waits `WARMUP` (8 s) for shader warm-up, runs **one** 15 s Gazebo pass (RTF about 0.98)
+  that writes `<mode>/run.csv`, and Unreal quits after its last shot. Cleanup sends SIGINT, then
+  kills any `gz sim` left on partition `so101_04` only.
 - **Sender:** `03-gazebo/scripts/pose_publisher.py`. It subscribes to `gz.msgs.Pose_V` on
   `/world/so101_pick/pose/info` and resolves entity ids to link and model names through the
   `/world/so101_pick/scene/info` service, refreshing the map when entities change. It composes each
   link's model-relative pose with the model pose, so every link pose is in world. It sends `links`
   (all SO-101 URDF links) and `objects` (dynamic models only; `table`, `place_target`, `cameras` and
   `ground_plane` are skipped; `cube` gets `size`). `source` is `"gazebo-dart"`. It runs in-process
-  with the controller (`controller.py --publish HOST:PORT`, `controller.py:312`) or standalone.
+  with the controller (`controller.py --publish HOST:PORT`, `controller.py:322-327`) or standalone.
 - **Receiver:** `SimArm/Source/SimArm/LinkPose.{h,cpp}` holds the actor-independent code (socket,
   parser, URDF, `ToUnreal`). The same code runs inside the probe commandlet.
   `ArmRenderBridge.{h,cpp}` is the per-frame actor. The socket is non-blocking and reusable, bound
-  to `0.0.0.0:<PosePort>` with a 1 MB receive buffer (`LinkPose.cpp:263`).
+  to `<PosePort>` with a 1 MB receive buffer (`LinkPose.cpp:266-271`).
 - **Newest packet wins:** each datagram is a complete state, so the renderer never replays a
   backlog. Packets with an unknown schema are logged loudly (every 120th) and ignored. Link names
-  that are not in the URDF are logged once and ignored.
-- **Before the first packet**, `ApplyZeroPose()` puts the arm at all-joints-zero, computed from the
-  URDF joint origins (`FUrdfModel::ZeroPoseRH`, `LinkPose.cpp:204`).
+  that are not in the URDF are logged once and ignored. In the matched verify run Unreal read 1078
+  datagrams and applied 874 (`matched/unreal_overview/unreal_status.json`); the rest were superseded
+  within the same frame.
+- **Before the first packet**, `ApplyZeroPose()` (`ArmRenderBridge.cpp:223`) puts the arm at
+  all-joints-zero, computed from the URDF joint origins (`FUrdfModel::ZeroPoseRH`, `LinkPose.cpp:204`).
 - **Capture:** this demo has no `SceneCaptureComponent2D`. The player controller views a fixed
   `CameraActor` (no pawn, `SimArmGameMode.cpp:12`). Screenshots go through `FScreenshotRequest`
   with the HUD included. They fire when the packet `sim_time` crosses a requested value
-  (`ArmRenderBridge.cpp:426`), so frames from different engines can be compared at the same physics
-  time. For headless use, launch with `-RenderOffscreen`.
+  (`ArmRenderBridge.cpp:437-446`), so frames from different engines can be compared at the same
+  physics time. A shot therefore lands up to one packet after the requested time (the 8.2 s shots
+  show `sim_time: 8.210 s`). For headless use, launch with `-RenderOffscreen`; `FScreenshotRequest`
+  writes PNGs correctly in that mode.
 
 ## 3. Asset pipeline
 
-The two steps are run by `scripts/import_assets.sh` (`just assets`), both headless and CPU only:
+The two steps are run by `unreal/scripts/import_assets.sh` (`just -f unreal/Justfile assets`), both
+headless and CPU only:
 
 1. **STL -> glTF** with `tools/stl_to_gltf.py` (plain Python run with `uv`, numpy + pyyaml). It reads
    `assets/so101/so101_new_calib.urdf`, `assets/so101/assets/*.stl` and `common/scene.yaml`, and
@@ -107,11 +123,11 @@ frame, and nothing else needs correcting.
 **URDF visual origins -> component offsets:** `FUrdfModel::LoadFromFile` (`LinkPose.cpp:114`,
 using the XmlParser module) reads each `<visual>`'s `origin xyz/rpy`, mesh stem and material colour.
 The rpy goes through `QuatFromUrdfRpy` (`LinkPose.cpp:16`, `Rz·Ry·Rx`, right-handed). `BuildArm()`
-(`ArmRenderBridge.cpp:167`) creates one movable `USceneComponent` per link with absolute
+(`ArmRenderBridge.cpp:168`) creates one movable `USceneComponent` per link with absolute
 location and rotation. Under it, it creates one `UStaticMeshComponent` per visual, whose relative
-transform is `ToUnreal(origin_xyz, origin_rot)` (`:207`). Materials are dynamic instances of
+transform is `ToUnreal(origin_xyz, origin_rot)` (`:208`). Materials are dynamic instances of
 `/Engine/BasicShapes/BasicShapeMaterial` with the URDF colour. The URDF has 8 links and 17 visuals,
-which share 13 distinct meshes.
+which share 13 distinct meshes (`unreal_status.json`: `visuals_built 17`, `meshes_missing 0`).
 
 ## 4. Coordinate conversion (talk slide)
 
@@ -159,7 +175,7 @@ component-relative transforms) and mesh vertices (through the glTF axis choice i
 through the same mapping, and the component hierarchy still comes out right. No `-Y`/`-yaw` patches
 are scattered through the code.
 
-**Checked by** `-run=LinkPoseProbe -SelfTest` (`LinkPoseProbeCommandlet.cpp:52-95`):
+**Checked by** `-run=LinkPoseProbe -SelfTest` (`SelfTest`, `LinkPoseProbeCommandlet.cpp:50`):
 `(0.2, 0.1, 0.015) m → (20, −10, 1.5) cm`; a right-handed yaw of +90° turns +X to physics +Y, which
 is Unreal −Y; pitch +90° turns +Z to +X in both frames; the composition identity holds over 1000
 random pairs (worst error 8.4e-14); and a mesh vertex taken through link∘visual lands on the
@@ -170,7 +186,7 @@ Python twin of `ToUnreal`. It is used for level placement (positions only).
 
 **Project:** `SimArm/SimArm.uproject`, with `EngineAssociation 5.8` and one runtime module
 `SimArm`. Engine lookup goes `UE_ROOT` -> `~/Downloads/UnrealEngine` -> `/opt/UnrealEngine`
-(`scripts/engine_env.sh`).
+(`unreal/scripts/engine_env.sh`).
 
 - **Plugins:** `PythonScriptPlugin` and `EditorScriptingUtilities` (for the import script) and
   `Interchange` (glTF import).
@@ -201,7 +217,10 @@ default.
   start pose;
 - `PlaceTarget`: a thin green marker tagged `place_target`;
 - `Cam_overview` (eye (0.62, 0.42, 0.38) m, FOV 50) and `Cam_closeup` (eye (0.48, 0, 0.17) m,
-  FOV 55), tagged `overview` and `closeup`;
+  FOV 55), tagged `overview` and `closeup`. The overview camera looks from the +y side, Gazebo's
+  Ogre2 overview from −y, so the Unreal shots look left-right swapped compared with
+  `out/03-gazebo/*.png`. That is camera placement, not a mirroring bug (the probe checks the
+  conversion);
 - `PPV_Lumen`: an unbound post-process volume that forces Lumen GI and reflections and sets motion
   blur to 0;
 - the template's `DirectionalLight` and `SkyLight` (both set to Movable, sky light real-time
@@ -212,23 +231,31 @@ All collision is off. No actor simulates physics.
 
 **Game mode / overlay** (`SimArmGameMode.{h,cpp}`): `DefaultPawnClass = nullptr`, and the HUD is
 `ASimArmHUD`. The bridge forces the view target to the camera whose tag matches `-Camera` for the
-first 30 frames. The top-left overlay shows
+first 30 frames. The top-left overlay (visible in every screenshot) shows
 `Unreal 5.8 = renderer only | physics = external, via link-pose-v1 UDP`, then
-`source / seq / sim_time`, `udp:<port> <rate> pkt/s, last packet N s ago`, and the scene mode with
-a one-line explanation. Errors (startup, missing meshes) appear in red.
+`source / seq / sim_time`, `udp:<port> <rate> pkt/s, last packet N s ago` (56 pkt/s with Gazebo,
+60 with MuJoCo), and the scene mode with a one-line explanation (for example
+`render-only - cube only in Unreal (visible, not touchable)`). Errors (startup, missing meshes)
+appear in red.
 
-**Launch arguments** (parsed in `AArmRenderBridge::ParseCommandLine`; `scripts/run_renderer.sh`
-builds them):
+**Launch arguments** (parsed in `AArmRenderBridge::ParseCommandLine`, `ArmRenderBridge.cpp:75`;
+`unreal/scripts/run_renderer.sh` builds them):
 
 | arg | meaning |
 |---|---|
 | `-SceneMode=matched\|render-only\|physics-only` | see §6. Unknown values log an error and fall back to `matched` |
 | `-PosePort=15700` | UDP listen port |
 | `-Camera=overview\|closeup` | which tagged `CameraActor` to view through |
-| `-ShotDir=DIR` `-ShotSimTimes=0.5,3,…` | write `unreal_<mode>_tNN.NN.png` when packet `sim_time` crosses each value |
+| `-ShotDir=DIR` `-ShotSimTimes=2.6,5.7,…` | write `unreal_<mode>_tNN.NN.png` when packet `sim_time` crosses each value |
 | `-ShotAfter=SEC` | one shot after SEC wall seconds |
 | `-QuitAfter=SEC`, `-QuitAfterShots` | exit after a timeout, or 1.5 s after the last shot |
 | `-StatusFile=PATH` | JSON status (default `ShotDir/unreal_status.json`): packets read and applied, links seen or unknown, objects drawn or not drawn, screenshots |
+
+Two bugs surfaced on the first real GPU run and were fixed in `331f54b`: `-ShotSimTimes` kept only
+the first value because `FParse::Value` stops at a comma by default (now
+`bShouldStopOnSeparator=false`, `ArmRenderBridge.cpp:96`), and `-QuitAfter` fired early because it
+summed `DeltaSeconds`, whose first value includes the whole map-load and shader warm-up hitch (now
+wall clock since the first tick, `:298-305`).
 
 `run_renderer.sh` also adds `-ResX/-ResY` (default 1280x720) and `-windowed`, or, with
 `--offscreen`, `-RenderOffscreen -unattended -ForceRes`. It refuses to start until `just build` and
@@ -239,43 +266,68 @@ builds them):
 Physics and rendering each own a scene. `link-pose-v1` carries **poses only**: no geometry, and no
 "this object exists" contract. Each side therefore decides on its own which objects exist. A
 renderer draws a packet object only if its own level has an actor tagged `linkpose:<name>`
-(`ArmRenderBridge.cpp:233` binds, `:352` applies).
+(`BindSceneObjects`, `ArmRenderBridge.cpp:234`, binds; `ApplyPacket`, `:360-377`, applies or logs
+"not drawn").
 
-| mode | Gazebo world (`03-gazebo/worlds/so101_pick_<mode>.sdf`) | Unreal (`BindSceneObjects`) | expected visible effect |
+| mode | Gazebo world (`03-gazebo/worlds/so101_pick_<mode>.sdf`) | Unreal (`BindSceneObjects`) | visible effect (Unreal) |
 |---|---|---|---|
 | `matched` | cube model with collision, visual and inertia | `Cube` bound to packet `cube` and moves with it | normal pick and place |
-| `render-only` | **no cube** (`build_world.py:396`) | `Cube` kept but not bound, pinned static at the `scene.yaml` start pose | the jaws close **through** the cube and nothing is lifted: "visible but not touchable" |
-| `physics-only` | cube exists (same world as `matched`) | `Cube` actor is **destroyed** at BeginPlay. Packet `cube` has no actor, so it is logged once as "not drawn" | the gripper stops on empty air and carries an invisible object: "touchable but not visible" |
+| `render-only` | **no cube** (`build_world.py:401`) | `Cube` kept but not bound, pinned static at the `scene.yaml` start pose (`:284`) | the jaws close **through** the cube and nothing is lifted: "visible but not touchable" |
+| `physics-only` | cube exists (same world as `matched`) | `Cube` actor is **destroyed** at BeginPlay (`:278`). Packet `cube` has no actor, so it is logged once as "not drawn" | the gripper stops half open on empty air and carries an invisible object: "touchable but not visible" |
+
+**Evidence, per mode** (`just verify-all`; numbers from `<mode>/run.csv` via
+`scripts/summarize.py` → `out/04-gazebo-unreal/summary.json`, and from
+`<mode>/unreal_overview/unreal_status.json`):
+
+| mode | Gazebo `run.csv` (1501 rows each) | Unreal status | shots |
+|---|---|---|---|
+| `matched` | gripper held at 0.193-0.205 rad (blocked by the cube), cube z 0.0702 m at 8.2 s, max 0.0703 m, placed 0.35 mm from target: `placed: true` | `objects_drawn: ["cube"]`, `last_source: gazebo-dart`, 874 packets applied | `matched_t08.20.png`: cube in the jaws during the carry |
+| `render-only` | gripper at −0.150 rad, the commanded value, through the whole hold; cube columns all `nan` (`gazebo_has_cube: false`) | `objects_drawn: []`, `objects_not_drawn: []` (no cube in the packets) | `render-only_closeup_t05.70.png`: jaws inside the cube; `render-only_t08.20.png`: cube left on the table |
+| `physics-only` | **byte-identical** to `matched/run.csv` (`cmp`): gripper 0.193-0.205 rad, cube lifted to 0.0703 m, placed 0.35 mm | `objects_drawn: []`, `objects_not_drawn: ["cube"]` | `physics-only_t08.20.png`: half-open jaws carrying nothing |
+
+`modes_grid.png` puts the three modes side by side (closeup at 5.7 s, overview at 8.2 s). Every mode
+also has overview shots at 2.6, 5.7, 11.8 and 14.9 s.
+
+The talking point is in the CSVs. The `physics-only` log is identical to `matched`: physics neither
+knows nor cares what the renderer drew, so the invisible cube shows up in no physics log. The
+reverse holds for `render-only`: Unreal's cube appears in no log at all, and the physics CSV only
+shows a gripper closing all the way. This class of bug is caught only by looking at the picture
+**and** the log together.
 
 Notes:
 - In Gazebo, `matched` and `physics-only` are the same world (`launch_world.py` docstring). Only
   the renderer differs.
 - Gazebo's arm has primitive collision boxes **only on the jaws** (`build_world.py` design notes,
-  copied from 01-mujoco). The visual meshes never collide. This is a correspondence gap even in
-  `matched`: what you see (STL meshes) is not what collides (boxes).
-- The mode is not on the wire. Each side has to be launched with the same mode, and nothing
-  enforces it. A mismatch produces mixed effects. For example, Gazebo `matched` with Unreal
-  `render-only` shows a static visible cube while an invisible one gets carried away.
+  copied from 01-mujoco, with the moving pad twisted 0.2 rad). The visual meshes never collide. This
+  is a correspondence gap even in `matched`: what you see (STL meshes) is not what collides (boxes).
+- The mode is not on the wire. `run_demo.sh` passes the same mode to both sides, but nothing checks
+  it when the halves are started separately. A mismatch produces mixed effects. For example, Gazebo
+  `matched` with Unreal `render-only` shows a static visible cube while an invisible one gets
+  carried away.
 
 **Strategies for keeping two scenes consistent:**
 1. **Duplicate the collision into physics** (what `matched` does): every object the renderer draws
    is also authored in the physics world from the same source (`common/scene.yaml` feeds both
-   `build_world.py` and `ue_import_assets.py`). This is simple and keeps physics authoritative, but
-   every renderer-side asset needs a hand-made or derived collision proxy, and the two copies drift
-   unless they are generated from one source.
+   `build_world.py` and `ue_import_assets.py`). This is simple and keeps physics authoritative and
+   replayable, but every renderer-side asset needs a hand-made or derived collision proxy, and the
+   two copies drift unless they are generated from one source. Isaac Sim / USD folds the two copies
+   into one file: the same prim carries both the visual and the collision.
 2. **Renderer-owned collision, queried by physics:** the renderer keeps query-only collision for
    its own detailed scene and answers questions about it. uav-world does this: `ground_query`
    (points and swept segments against `UAVScene` query collision) and `render-event-v1` collision
    events (GROUND / OBSTACLE / TARGET_CONTACT, with ACK and retry). It suits large scenery that
    physics never models, such as terrain and trees. The cost is that the renderer becomes
-   collision-authoritative, so a protocol drift silently changes results. That is why uav-world
-   refuses unknown schemas outright.
+   collision-authoritative and must be online, so the physics run can no longer be replayed on its
+   own, and a protocol drift silently changes results. That is why uav-world refuses unknown schemas
+   outright.
 3. **Ignore it:** accept the mismatch for objects that never interact with the robot, such as
-   decoration and background. `render-only` shows what that costs once an ignored object does
+   decoration and background (render-only), or invisible debug triggers (physics-only). The point
+   is to decide deliberately. `render-only` shows what that costs once an ignored object does
    interact.
 
 Demo 04 implements strategy 1 (`matched`) and shows what goes wrong without it in the other two
-modes. It does not implement strategy 2.
+modes. It does not implement strategy 2. It makes the strategy-3 decision visible:
+`unreal_status.json` lists every packet object without a matching actor under `objects_not_drawn`.
 
 ## 7. Comparison with the uav-world bridge
 
@@ -312,8 +364,36 @@ URDF and the meshes.
 
 ## 8. How to run
 
-Unreal recipes, run from the repo root with `just -f 04-gazebo-unreal/unreal/Justfile <recipe>` or
-from inside that folder:
+**Demo recipes** (`04-gazebo-unreal/Justfile`): `just -f 04-gazebo-unreal/Justfile <recipe>`, or
+`just unreal <recipe>` from the repo root. The root recipe treats an empty argument list, a mode
+(`matched|render-only|physics-only`, also `scene=<mode>`) or a camera as `run`, and passes any other
+word through as a 04 recipe.
+
+| recipe | what it does | GPU |
+|---|---|---|
+| `setup` | `03-gazebo setup` + `unreal/Justfile setup` (build, import, probe; about 6 min) | no |
+| `run [scene=matched] [camera=overview]` | **live talk**: Unreal window first, then headless Gazebo + controller (loops) + pose publisher. Close the window to stop | yes |
+| `verify [scene] [camera]` | Unreal offscreen + one Gazebo run → `<mode>_[closeup_]tXX.XX.png`, `<mode>/run.csv` (overview only), `<mode>/summary.json` | yes |
+| `verify-all` | the three modes × overview (5 shots + run.csv) and closeup (5.7 s, 8.2 s), then `summarize.py`; about 5 min | yes |
+| `summary` | `scripts/summarize.py` → `out/04-gazebo-unreal/summary.json` | no |
+| `mujoco [scene]` | **bonus**: the same Unreal renderer, windowed, driven by `01-mujoco/run.py --publish 127.0.0.1:15700 --loop --no-render` (`--no-cube` for render-only) | yes |
+| `mujoco-shots` | bonus, offscreen: MuJoCo → Unreal on port 15705 → `mujoco_bonus/`, copies `mujoco_matched_t08.20.png` | yes |
+| `stop` | kills a leftover Unreal SimArm and any `gz sim` on `GZ_PARTITION=so101_04` | no |
+
+```bash
+just unreal                       # live: matched, overview camera
+just unreal render-only closeup   # or: just unreal scene=render-only
+just unreal verify physics-only   # headless check of one mode
+just unreal verify-all            # all three modes (also part of the root `just verify-all`)
+just unreal mujoco                # bonus: same renderer, MuJoCo physics
+```
+
+`run_demo.sh` environment knobs: `SHOTS` (default `2.6,5.7,8.2,11.8,14.9`), `PORT` (15700 live,
+15704 verify), `GZ_PARTITION` (default `so101_04`), `WARMUP`, `SIMARM_TIMEOUT`, and for an
+unattended test of the windowed path `SHOT_AFTER` / `QUIT_AFTER`.
+
+**Unreal-only recipes** (`04-gazebo-unreal/unreal/Justfile`, run with
+`just -f 04-gazebo-unreal/unreal/Justfile <recipe>`):
 
 | recipe | what it does | GPU |
 |---|---|---|
@@ -322,62 +402,65 @@ from inside that folder:
 | `probe` | `-run=LinkPoseProbe -SelfTest -Recording=common/recordings/so101_pick.jsonl` | no |
 | `probe-live [port=15791]` | replays the recording at 4× and lets the probe drain it like the renderer | no |
 | `setup` | `build` + `assets` + `probe` | no |
-| `run [mode] [camera] [port]` | windowed renderer for the live talk | yes |
+| `run [mode] [camera] [port]` | windowed renderer only, waiting for packets from any sender | yes |
 | `shots [mode]` / `shots-all` | offscreen renderer + recording replay, PNGs in `out/04-gazebo-unreal/unreal_<mode>/` | yes |
 | `replay [port]` | stand-in physics: loops the MuJoCo recording to UDP | no |
 | `clean` | removes Binaries, Intermediate, Saved, DDC, Content, Robot | no |
 
-Full Gazebo -> Unreal run (two terminals, **same mode in both**):
-
-```bash
-# terminal 1: physics (headless gz server + controller looping the trajectory + pose_publisher)
-just -f 03-gazebo/Justfile serve render-only 127.0.0.1:15700
-# terminal 2: renderer
-just -f 04-gazebo-unreal/unreal/Justfile run render-only            # or: run matched closeup
-```
-
-The pieces can also be started separately: `just -f 03-gazebo/Justfile world <mode>`, then
-`... control`, then `... publish-poses 127.0.0.1:15700`. `run-publish <mode>` also opens Gazebo's
-own Ogre2 GUI next to Unreal, which is useful for showing both renderers side by side.
-
-To get offscreen shots with real Gazebo instead of the recording, pass the sender command to the
-script: `scripts/offscreen_shots.sh physics-only <gazebo publisher command...>`. It must send to
-`127.0.0.1:$SIMARM_PORT` (default 15700).
+The halves can still be started by hand (use the **same mode in both**):
+`just -f 03-gazebo/Justfile serve render-only 127.0.0.1:15700` in one terminal and
+`just -f 04-gazebo-unreal/unreal/Justfile run render-only` in another. `serve` uses demo 03's
+partition `so101`. `just -f 03-gazebo/Justfile run-publish <mode>` also opens Gazebo's own Ogre2 GUI
+next to Unreal, which is useful for showing both renderers side by side.
 
 GPU rule (root `Justfile`): never run Unreal and Isaac Sim at the same time (12 GB VRAM).
 
-## 9. Status and known issues
+## 9. Results and known issues
 
-**Built and verified headless** (CPU only, see `out/04-gazebo-unreal/`):
-- `SimArmEditor` compiles (`build_editor.log`: "Result: Succeeded").
-- Import: 13/13 meshes, worst bounds error about 5e-5 cm, level with 19 actors, no errors
-  (`import_report.json`).
-- Probe: 18/18 PASS (`probe_report.json`). It covers the conversion math, URDF (8 links, 17
-  visuals), all meshes loading, the level contents (one bridge, one `linkpose:cube`, both
-  cameras), 901 recorded packets with exact URDF link names, and live UDP (720 datagrams drained,
-  179 applied, all 8 links covered).
-- The Gazebo side (`pose_publisher.py`, the three scene worlds, `controller.py --publish`) is part
-  of demo 03.
+**Verified** (all in `out/04-gazebo-unreal/`):
+- Build and headless checks: `build_editor.log` ("Result: Succeeded"); `import_report.json`
+  (13/13 meshes, worst bounds error about 5e-5 cm, 19-actor level, no errors); `probe_report.json`
+  (18/18 PASS: conversion math, URDF with 8 links and 17 visuals, all meshes, level contents, 901
+  recorded packets with exact URDF link names, live UDP with 720 datagrams drained and 179 applied).
+- Gazebo -> Unreal, three modes (§6): `matched/`, `render-only/`, `physics-only/` each hold
+  `run.csv`, `summary.json`, `controller_{overview,closeup}.log` and
+  `unreal_{overview,closeup}/{renderer.log,unreal_status.json}`. All three status files show
+  `last_source: gazebo-dart`, all 8 URDF links seen, `links_unknown: []`, `bad_schema_packets: 0`,
+  `meshes_missing: 0`. The Gazebo runs ran at RTF 0.98 (`controller_*.log`).
+- Windowed live run on DISPLAY :0: `render-only/live/unreal_render-only_after35s.png` (shot 35 s
+  after Unreal started ticking, during the second trajectory loop) and its `unreal_status.json`
+  (1893 packets applied, last `sim_time` 30.0 s). It exited without leftover processes.
+- The physics log of the matched run is a valid SPEC log: the root `just compare` uses
+  `matched/run.csv` as "04 DART->Unreal" in `out/compare/summary.md` (0.3 mm, max lift 0.070 m,
+  PASS).
 
-**Not yet verified at runtime:**
-- No Unreal frame has been rendered yet, windowed or `-RenderOffscreen`, so Lumen output, camera
-  framing, overlay, screenshot timing and the status file have not been checked.
-  `out/04-gazebo-unreal/unreal_physics-only/` exists but is empty.
-- Gazebo -> Unreal end to end has not been run. So far only the MuJoCo recording (`source: mujoco`)
-  has reached the receiver.
-- None of the three scene modes has been seen in Unreal. Their behaviour is inferred from the code
-  in `BindSceneObjects`.
+**Bonus: same Unreal renderer, MuJoCo physics.** `just unreal mujoco` (windowed) or
+`just unreal mujoco-shots` (offscreen) replaces the physics process with
+`01-mujoco/run.py --publish` and changes nothing in Unreal. `out/04-gazebo-unreal/same_renderer_two_physics.png`
+shows both at the carry: left `source: gazebo-dart, sim_time 8.210 s, 56 pkt/s`, right
+`source: mujoco, sim_time 8.200 s, 60 pkt/s`. The two frames are nearly identical, cube in the jaws
+over the target. `mujoco_matched_t08.20.png` and `mujoco_bonus/unreal_matched/unreal_status.json`
+(`last_source: mujoco`, `objects_drawn: ["cube"]`) are the offscreen output. The protocol decouples
+physics from rendering in both directions: demo 02 swaps the renderer under MuJoCo, and this swaps
+the physics under Unreal.
 
 **Known gaps and issues:**
-- The root `Justfile` delegates `just unreal <args>` to `cd 04-gazebo-unreal && just`, but there is
-  no `04-gazebo-unreal/Justfile`. Only `04-gazebo-unreal/unreal/Justfile` exists. `just verify-all`
-  also calls `just unreal verify`, and no `verify` recipe exists.
-- The root `just compare` looks for `out/04-gazebo-unreal/matched/run.csv`, which nothing in 04 writes
-  yet. The physics log would come from the Gazebo controller (`--csv`).
-- The scene mode is not on the wire, so a mode mismatch between the two sides goes undetected (§6).
+- The scene mode is not on the wire, so a mode mismatch between separately started halves goes
+  undetected (§6).
 - In `render-only` the renderer's cube is static. If physics ever moves the arm into it, nothing
   happens on either side, which is intended.
-- The README claims mesh bounds errors of "0.0000 cm". The report shows errors up to about 5e-5 cm,
-  well inside the 0.05 cm tolerance.
 - The SO-101 collision in Gazebo is jaw boxes only, so even `matched` does not have full
   visual-collision correspondence for the arm links.
+- `same_renderer_two_physics.png` is not produced by any recipe. It was composed by hand from
+  `matched_t08.20.png` and an earlier MuJoCo shot (its right panel is seq 1393, while the current
+  `mujoco_matched_t08.20.png` is newer). `just mujoco-shots` regenerates only the right-hand image.
+- Shots fire on a `sim_time` crossing, so they land up to one packet late (8.210 s for 8.2 s).
+- `verify` writes `run.csv` only for the overview camera; the closeup runs log to
+  `controller_closeup.log` only.
+- The controller is demo 03 code, so its gz server log goes to `out/03-gazebo/gz_headless.log` and
+  overwrites demo 03's.
+- `04-gazebo-unreal/unreal/README.md` claims mesh bounds errors of "0.0000 cm". The report shows
+  errors up to about 5e-5 cm, well inside the 0.05 cm tolerance.
+- Leftovers from earlier testing: `out/04-gazebo-unreal/unreal_physics-only/` is empty, and
+  `unreal_matched/` holds one shot from a recording replay (`source: mujoco`, port 15791), not a
+  Gazebo run. Only `render-only` has a live-window screenshot.
