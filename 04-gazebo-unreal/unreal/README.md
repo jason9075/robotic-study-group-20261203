@@ -1,114 +1,116 @@
-# Demo 04（Unreal 端）：Unreal Engine 5.8 只負責渲染
+# Demo 04 (Unreal side): Unreal Engine 5.8 handles rendering only
 
-這個資料夾是 demo 04「Gazebo 算物理、Unreal 畫畫面」的 **Unreal 這一半**。
-Unreal 在這裡 **不跑任何物理**：場景裡沒有 physics body，所有 collision 都關掉。它只做一件事：
-從 UDP 收 `link-pose-v1` 封包，把每個 URDF link 擺到封包說的位置，然後用 Lumen 算光影畫出來。
+This folder is the **Unreal half** of demo 04, "Gazebo computes physics, Unreal draws the picture".
+Unreal here **runs no physics at all**: the scene has no physics bodies and all collision is turned off. It does exactly one thing:
+receive `link-pose-v1` packets over UDP, place each URDF link where the packet says, and render it with Lumen lighting.
 
 ```
- 物理（Gazebo / DART，或任何 link-pose-v1 sender）           渲染（Unreal 5.8，這個資料夾）
- ┌──────────────────────────────┐   UDP 127.0.0.1:15700   ┌─────────────────────────────────────┐
- │ 關節 PD 控制、重力、接觸、夾取    │ ─────────────────────▶ │ AArmRenderBridge（每幀）               │
- │ 每幀算出每個 link 的世界座標     │   JSON link-pose-v1    │  1. 把 socket 讀乾淨，只留最新一包        │
- │ （右手系、Z 朝上、公尺、[w,x,y,z]）│   一包 = 一個完整狀態     │  2. SimArm::ToUnreal() 換座標系         │
- └──────────────────────────────┘                        │  3. 每個 link 一個 SceneComponent       │
-                                                         │     底下掛 URDF <visual> 的 StaticMesh  │
-                                                         │  4. objects 只畫「場景裡有同名 actor」的  │
-                                                         └─────────────────────────────────────┘
+ Physics (Gazebo / DART, or any link-pose-v1 sender)        Rendering (Unreal 5.8, this folder)
+ ┌──────────────────────────────────┐  UDP 127.0.0.1:15700  ┌──────────────────────────────────────────┐
+ │ Joint PD control, gravity,       │ ────────────────────▶ │ AArmRenderBridge (every frame)           │
+ │ contact, grasping                │  JSON link-pose-v1    │  1. drain the socket, keep only the      │
+ │ Computes each link's world pose  │  one packet = one     │     latest packet                        │
+ │ every frame (right-handed, Z up, │  complete state       │  2. SimArm::ToUnreal() converts frames   │
+ │ meters, [w,x,y,z])               │                       │  3. one SceneComponent per link, with    │
+ └──────────────────────────────────┘                       │     the URDF <visual> StaticMeshes under │
+                                                            │  4. objects: draw only those with an     │
+                                                            │     actor of the same name in the scene  │
+                                                            └──────────────────────────────────────────┘
 ```
 
-## 哪一部分是物理、哪一部分是渲染
+## Which part is physics and which is rendering
 
-| | 誰負責 | 在哪裡 |
+| | Who is responsible | Where |
 |---|---|---|
-| 關節怎麼動、方塊會不會被夾起來、會不會掉 | 物理端（Gazebo，見 `../`；開發時用 MuJoCo 錄好的封包代替） | 不在這個資料夾 |
-| 手臂長什麼樣子（mesh、顏色）、光影、相機、畫面上的字 | Unreal | `SimArm/` |
-| 兩邊的接點 | `link-pose-v1`（`common/SPEC.md`）+ 同一份 URDF | `Source/SimArm/LinkPose.{h,cpp}` |
+| How joints move, whether the cube gets picked up, whether it drops | Physics side (Gazebo, see `../`; during development, packets recorded from MuJoCo stand in for it) | Not in this folder |
+| What the arm looks like (meshes, colors), lighting, cameras, on-screen text | Unreal | `SimArm/` |
+| The interface between the two | `link-pose-v1` (`common/SPEC.md`) + the same URDF | `Source/SimArm/LinkPose.{h,cpp}` |
 
-渲染端只需要 **URDF + mesh**，完全不需要物理模型：URDF 告訴它每個 link 要掛哪些 mesh、
-mesh 相對 link 的 visual origin、顏色；封包告訴它每個 link 現在在哪。
+The rendering side only needs **URDF + meshes** and no physics model at all: the URDF tells it which meshes hang on each link,
+each mesh's visual origin relative to the link, and colors; the packets tell it where each link is right now.
 
-## 座標轉換（簡報用）
+## Coordinate conversion (for the slides)
 
-物理端是右手系、Z 朝上、公尺、四元數 `[w, x, y, z]`；Unreal 是左手系、Z 朝上、公分。
-兩者差一個 **Y 軸鏡射** `M = diag(1, -1, 1)` 加單位換算。整個專案只有一個函式做這件事：
-`Source/SimArm/LinkPose.h` 的 `SimArm::ToUnreal()`。
+The physics side is right-handed, Z up, meters, quaternions `[w, x, y, z]`; Unreal is left-handed, Z up, centimeters.
+The two differ by a **Y-axis mirror** `M = diag(1, -1, 1)` plus a unit conversion. Exactly one function in the whole project does this:
+`SimArm::ToUnreal()` in `Source/SimArm/LinkPose.h`.
 
 ```
-位置      p_ue = 100 · M · p              = (100x, −100y, 100z)
-旋轉      R_ue = M · R · M
-四元數    q_ue = (w, −x, y, −z)           // FQuat(−x, y, −z, w)
+position     p_ue = 100 · M · p              = (100x, −100y, 100z)
+rotation     R_ue = M · R · M
+quaternion   q_ue = (w, −x, y, −z)           // FQuat(−x, y, −z, w)
 ```
 
-為什麼四元數長這樣：繞軸 a 轉 θ，鏡射後變成繞 `M·a = (ax, −ay, az)` 轉 **−θ**（鏡射會翻轉旋轉方向），
-所以 `(cos θ/2, sin θ/2 · a)` → `(w, −x, y, −z)`。
-因為 `R ↦ M R M` 保持乘法，「先轉換再組合」和「先組合再轉換」結果一樣，
-所以 URDF visual origin、mesh 頂點都走同一個函式，元件階層自然正確。
-`just probe` 會用 1000 組隨機姿態數值驗證這件事（誤差 ~1e-13 cm）。
+Why the quaternion looks like this: a rotation by θ about axis a becomes, after mirroring, a rotation by **−θ** about `M·a = (ax, −ay, az)` (mirroring flips the direction of rotation),
+so `(cos θ/2, sin θ/2 · a)` → `(w, −x, y, −z)`.
+Because `R ↦ M R M` preserves multiplication, "convert then compose" and "compose then convert" give the same result,
+so URDF visual origins and mesh vertices all go through the same function, and the component hierarchy comes out right automatically.
+`just probe` verifies this numerically with 1000 random poses (error ~1e-13 cm).
 
-## 三種場景模式（`-SceneMode=`）
+## Three scene modes (`-SceneMode=`)
 
-物理和渲染各自擁有一個場景；方塊在哪一邊存在，決定你看到什麼：
+Physics and rendering each own a scene; which side the cube exists on determines what you see:
 
-| 模式 | 物理端 | Unreal 端 | 看到的現象 |
+| Mode | Physics side | Unreal side | What you see |
 |---|---|---|---|
-| `matched` | 有方塊 | 有方塊，位置由封包驅動 | 正常夾取 |
-| `render-only` | 沒方塊 | 自己放一顆靜止方塊在 `scene.yaml` 起點，忽略封包裡的方塊 | 夾爪穿過方塊合起來，什麼都沒夾起來：「看得到但摸不到」 |
-| `physics-only` | 有方塊 | 場景裡沒有方塊（啟動時刪掉），封包裡的 `cube` 找不到 actor → 不畫 | 夾爪被看不見的東西擋住／抬起隱形物體：「摸得到但看不到」 |
+| `matched` | Has cube | Has cube, position driven by the packets | Normal grasp |
+| `render-only` | No cube | Places its own static cube at the `scene.yaml` start position, ignores the cube in the packets | The gripper closes through the cube and picks nothing up: "visible but not touchable" |
+| `physics-only` | Has cube | No cube in the scene (deleted at startup); the packet's `cube` finds no actor → not drawn | The gripper is blocked by something invisible / lifts an invisible object: "touchable but not visible" |
 
-物件比對規則：封包 `objects` 裡的名字 `cube` 只會套用到 tag 為 `linkpose:cube` 的 actor。
-這是刻意的：渲染端只畫它自己場景裡有的東西。
+Object matching rule: the name `cube` in the packet's `objects` is applied only to the actor tagged `linkpose:cube`.
+This is deliberate: the rendering side only draws what exists in its own scene.
 
-## 怎麼跑
+## How to run
 
 ```bash
 cd 04-gazebo-unreal/unreal
-just setup            # = just build + just assets + just probe（全部只用 CPU，不開視窗）
-just run              # 視窗模式（現場 demo），預設 matched、聽 udp:15700
-just run render-only  # 或 physics-only；第二個參數 closeup 換近拍相機
-just replay           # 另一個終端機：沒有 Gazebo 時，用 MuJoCo 錄好的封包當物理端
-just shots matched    # 無視窗：-RenderOffscreen + 依 sim_time 截圖到 out/04-gazebo-unreal/unreal_matched/
+just setup            # = just build + just assets + just probe (all CPU only, no window)
+just run              # window mode (live demo), default matched, listening on udp:15700
+just run render-only  # or physics-only; a second argument closeup switches to the close-up camera
+just replay           # in another terminal: without Gazebo, use packets recorded from MuJoCo as the physics side
+just shots matched    # windowless: -RenderOffscreen + screenshots by sim_time to out/04-gazebo-unreal/unreal_matched/
 ```
 
-| 步驟 | 指令 | 做什麼 |
+| Step | Command | What it does |
 |---|---|---|
-| 編譯 | `just build` | `Build.sh SimArmEditor Linux Development`，log 在 `out/04-gazebo-unreal/build_editor.log` |
-| Mesh 管線 | `just assets` | (1) `tools/stl_to_gltf.py`：STL → glTF（含 URDF 複本、scene.json、預期邊界）(2) `tools/ue_import_assets.py`：在 `-nullrhi` 的編輯器裡匯入成 StaticMesh、逐一比對邊界、建 `ArmStage` 關卡 |
-| 邏輯檢查 | `just probe` / `just probe-live` | `-run=LinkPoseProbe` commandlet：座標轉換、URDF、17 個 mesh 載入、錄檔 901 包、即時 UDP「最新一包勝出」 |
-| 渲染 | `just run` / `just shots` | `UnrealEditor -game`，視窗或 `-RenderOffscreen` |
+| Build | `just build` | `Build.sh SimArmEditor Linux Development`, log in `out/04-gazebo-unreal/build_editor.log` |
+| Mesh pipeline | `just assets` | (1) `tools/stl_to_gltf.py`: STL → glTF (including a URDF copy, scene.json, expected bounds) (2) `tools/ue_import_assets.py`: imports them as StaticMeshes in a `-nullrhi` editor, checks each one's bounds, builds the `ArmStage` level |
+| Logic checks | `just probe` / `just probe-live` | `-run=LinkPoseProbe` commandlet: coordinate conversion, URDF, loading 17 meshes, recording of 901 packets, live UDP "latest packet wins" |
+| Rendering | `just run` / `just shots` | `UnrealEditor -game`, windowed or `-RenderOffscreen` |
 
-`just assets` 產生的東西（`SimArm/Content/`、`SimArm/Robot/`）和 Binaries/Intermediate 都不進 git，
-重跑一次就回來。
+What `just assets` generates (`SimArm/Content/`, `SimArm/Robot/`) and Binaries/Intermediate are not in git;
+rerunning it brings them back.
 
-### Mesh 管線的軸向
+### Axes in the mesh pipeline
 
-STL（Z 朝上、公尺）寫成 glTF 時存成 `(x, z, −y)`（glTF 規定 Y 朝上），Unreal 的 glTF 匯入器
-（Interchange `ConvertVec3`）再轉成 `100·(x, z, y)_gltf = 100·(x, −y, z)`，剛好等於 `ToUnreal` 對頂點的作用。
-匯入腳本會拿每個 mesh 的實際 bounding box 和預期值比對，13 個 mesh 誤差都是 0.0000 cm。
+When the STL (Z up, meters) is written to glTF it is stored as `(x, z, −y)` (glTF requires Y up); Unreal's glTF importer
+(Interchange `ConvertVec3`) then converts it to `100·(x, z, y)_gltf = 100·(x, −y, z)`, which is exactly what `ToUnreal` does to vertices.
+The import script compares each mesh's actual bounding box with the expected value; all 13 meshes have an error of 0.0000 cm.
 
-## 啟動參數（`scripts/run_renderer.sh` 會幫你帶）
+## Launch arguments (`scripts/run_renderer.sh` passes them for you)
 
-`-SceneMode=matched|render-only|physics-only`、`-PosePort=15700`、`-Camera=overview|closeup`、
-`-ShotDir=DIR -ShotSimTimes=0.5,3,…`（sim_time 經過該值時截圖）、`-ShotAfter=秒`、`-QuitAfter=秒`、
-`-QuitAfterShots`、`-StatusFile=PATH`（預設 `ShotDir/unreal_status.json`：收到幾包、哪些 link、哪些物件有畫/沒畫）。
+`-SceneMode=matched|render-only|physics-only`, `-PosePort=15700`, `-Camera=overview|closeup`,
+`-ShotDir=DIR -ShotSimTimes=0.5,3,…` (screenshot when sim_time passes each value), `-ShotAfter=seconds`, `-QuitAfter=seconds`,
+`-QuitAfterShots`, `-StatusFile=PATH` (default `ShotDir/unreal_status.json`: how many packets were received, which links, which objects were drawn / not drawn).
 
-畫面左上角的 overlay 顯示 `source / seq / sim_time`、封包速率、上一包多久以前、場景模式。
+The overlay in the top-left corner shows `source / seq / sim_time`, the packet rate, how long ago the last packet arrived, and the scene mode.
 
-## 檔案
+## Files
 
-- `SimArm/SimArm.uproject`（EngineAssociation 5.8）
-- `SimArm/Source/SimArm/LinkPose.{h,cpp}`：`ToUnreal()`、URDF 解析、封包解析、UDP 接收
-- `SimArm/Source/SimArm/ArmRenderBridge.{h,cpp}`：每幀套用封包、場景模式、截圖、狀態檔
-- `SimArm/Source/SimArm/SimArmGameMode.{h,cpp}`：沒有 pawn、overlay HUD
-- `SimArm/Source/SimArm/LinkPoseProbeCommandlet.{h,cpp}`：CPU-only 檢查
-- `tools/stl_to_gltf.py`、`tools/ue_import_assets.py`：mesh 管線
-- `scripts/*.sh`：引擎路徑（`UE_ROOT`，預設 `~/Downloads/UnrealEngine`）、編譯、匯入、啟動
+- `SimArm/SimArm.uproject` (EngineAssociation 5.8)
+- `SimArm/Source/SimArm/LinkPose.{h,cpp}`: `ToUnreal()`, URDF parsing, packet parsing, UDP receiving
+- `SimArm/Source/SimArm/ArmRenderBridge.{h,cpp}`: applies packets every frame, scene modes, screenshots, status file
+- `SimArm/Source/SimArm/SimArmGameMode.{h,cpp}`: no pawn, overlay HUD
+- `SimArm/Source/SimArm/LinkPoseProbeCommandlet.{h,cpp}`: CPU-only checks
+- `tools/stl_to_gltf.py`, `tools/ue_import_assets.py`: mesh pipeline
+- `scripts/*.sh`: engine path (`UE_ROOT`, default `~/Downloads/UnrealEngine`), build, import, launch
 
-參考設計：`~/projects/uav-world` 的 `GazeboRenderBridge`（無人機版，協定帶不了手臂的 link，所以這裡另做最小的 link-pose-v1 版本）。
+Reference design: `GazeboRenderBridge` in `~/projects/uav-world` (the drone version; its protocol cannot carry the arm's links, so a minimal link-pose-v1 version was built here instead).
 
-## 實機驗證後的修正（2026-11-29）
+## Fixes after real-hardware verification (2026-11-29)
 
-第一次真的開 GPU 跑時發現兩個 bug，已修：
-- `-ShotSimTimes=2.6,5.7,...` 只吃到第一個值：`FParse::Value` 預設遇到逗號就停，改成 `bShouldStopOnSeparator=false`。
-- `-QuitAfter` 提早觸發：原本用 `DeltaSeconds` 累加，第一幀的 delta 包含整個載入/shader 暖機的停頓；改用第一次 Tick 起算的牆鐘。
+The first real GPU run uncovered two bugs, both fixed:
+- `-ShotSimTimes=2.6,5.7,...` only picked up the first value: `FParse::Value` stops at a comma by default; changed to `bShouldStopOnSeparator=false`.
+- `-QuitAfter` fired too early: it used to accumulate `DeltaSeconds`, and the first frame's delta includes the whole load / shader warm-up stall; it now uses wall-clock time measured from the first Tick.
 
-渲染、Lumen、截圖（`-RenderOffscreen` 下 `FScreenshotRequest` 正常寫 PNG）、視窗模式都已實測，結果見 `../README.md`。
+Rendering, Lumen, screenshots (`FScreenshotRequest` writes PNGs correctly under `-RenderOffscreen`), and window mode have all been tested; results are in `../README.md`.
