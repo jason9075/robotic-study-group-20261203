@@ -1,0 +1,20 @@
+[package]
+name = "so101-bevy-viewer"
+version = "0.1.0"
+edition = "2024"
+description = "Demo 02: Bevy renderer for the SO-101, driven only by link-pose-v1 UDP packets (zero physics)"
+publish = false
+
+[dependencies]
+# Pinned to the current stable Bevy release (Bevy is pre-1.0 and breaks API every minor).
+bevy = "=0.20.1"
+roxmltree = "0.20"     # URDF (XML) parsing
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"       # link-pose-v1 packets
+serde_yaml = "0.9"     # common/scene.yaml
+
+# Bevy is slow in debug builds; optimise dependencies even in dev.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

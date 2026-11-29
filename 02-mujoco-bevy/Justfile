@@ -1,0 +1,75 @@
+# Demo 02 — SO-101: MuJoCo physics (from 01) + Bevy rendering, joined only by link-pose-v1 over UDP.
+# Run from anywhere:  just -f 02-mujoco-bevy/Justfile <recipe>   (or `cd 02-mujoco-bevy && just <recipe>`)
+
+root := parent_directory(justfile_directory())
+out := root / "out/02-mujoco-bevy"
+bin := justfile_directory() / "target/debug/so101-bevy-viewer"
+rec := root / "common/recordings/so101_pick.jsonl"
+
+# list recipes
+default:
+    @just --list --unsorted
+
+# compile the Bevy renderer (first build downloads + compiles Bevy, a few minutes)
+build:
+    cargo build
+
+# renderer only, windowed; waits for link-pose-v1 on 127.0.0.1:15700 (feed it from anywhere)
+run *args: build
+    {{bin}} {{args}}
+
+# renderer (window) + MuJoCo physics from 01 streaming live (no MuJoCo window): the live-talk demo
+live *args: build
+    #!/usr/bin/env bash
+    set -u
+    (cd {{root}}/01-mujoco && exec uv run --quiet python run.py --publish 127.0.0.1:15700 --loop --no-render) &
+    pub=$!
+    trap 'kill $pub 2>/dev/null; pkill -P $pub 2>/dev/null' EXIT
+    {{bin}} {{args}}
+
+# like live, but MuJoCo's own viewer is open too: same physics, two renderers side by side
+live-both *args: build
+    #!/usr/bin/env bash
+    set -u
+    (cd {{root}}/01-mujoco && exec uv run --quiet python run.py --viewer --loop --publish 127.0.0.1:15700) &
+    pub=$!
+    trap 'kill $pub 2>/dev/null; pkill -P $pub 2>/dev/null' EXIT
+    {{bin}} {{args}}
+
+# renderer (window) + the committed recording replayed over UDP: no physics running anywhere
+replay *args: build
+    #!/usr/bin/env bash
+    set -u
+    python3 {{root}}/tools/link_pose_replay.py {{rec}} --loop --quiet &
+    feed=$!
+    trap 'kill $feed 2>/dev/null' EXIT
+    {{bin}} {{args}}
+
+# feeder only: replay the recording to addr (pair with `just run` in another terminal)
+feed-replay addr="127.0.0.1:15700":
+    python3 {{root}}/tools/link_pose_replay.py {{rec}} --target {{addr}} --loop
+
+# feeder only: MuJoCo physics server streaming to addr (pair with `just run`)
+feed-live addr="127.0.0.1:15700":
+    just -f {{root}}/01-mujoco/Justfile publish {{addr}}
+
+# headless: offscreen renders of the recording -> out/02-mujoco-bevy/replay_{overview,closeup}/
+shots-replay:
+    scripts/shoot.sh replay replay_overview overview
+    scripts/shoot.sh replay replay_closeup closeup
+
+# headless: offscreen renders of live MuJoCo physics -> out/02-mujoco-bevy/live_{overview,closeup}/
+shots-live:
+    scripts/shoot.sh live live_overview overview
+    scripts/shoot.sh live live_closeup closeup
+
+# short real-window run (needs a display) that screenshots the window itself
+shots-window:
+    WINDOW=1 scripts/shoot.sh replay window_overview overview
+
+# full headless verification: replay + live, both cameras (about 70 s)
+verify: shots-replay shots-live
+    @echo "OK: screenshots + stats.json under {{out}}"
+
+clean:
+    cargo clean
