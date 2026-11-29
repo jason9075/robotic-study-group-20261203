@@ -1,0 +1,14 @@
+[project]
+name = "demo-01-mujoco"
+version = "0.1.0"
+description = "SO-101 pick-and-place: MuJoCo physics + MuJoCo native viewer"
+requires-python = ">=3.10"
+dependencies = [
+  "mujoco>=3.2",
+  "numpy",
+  "pyyaml",
+  "pillow",
+  "matplotlib",
+  "trimesh",
+  "scipy",
+]

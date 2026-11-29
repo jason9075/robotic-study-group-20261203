@@ -1,0 +1,61 @@
+# Demo 01 — SO-101 pick-and-place: MuJoCo physics + MuJoCo native viewer.
+# Run from anywhere:  just -f 01-mujoco/Justfile <recipe>   (or `cd 01-mujoco && just <recipe>`)
+
+root := parent_directory(justfile_directory())
+out := root / "out/01-mujoco"
+
+# list recipes
+default:
+    @just --list --unsorted
+
+# install the Python env (uv, mujoco, numpy, ...)
+setup:
+    uv sync
+
+# regenerate model/so101.xml from the URDF
+build-model:
+    uv run python scripts/build_mjcf.py
+
+# re-author common/trajectory.yaml with IK + simulated refinement (shared contract! tell other demos)
+author iters="2":
+    uv run python scripts/author_trajectory.py --iters {{iters}}
+
+# headless run: out/01-mujoco/run.csv, screenshots, frames (+ mp4 if ffmpeg), result.json
+headless:
+    MUJOCO_GL=egl uv run python run.py --headless
+
+# headless run that also rewrites the shared recording common/recordings/so101_pick.jsonl
+record:
+    MUJOCO_GL=egl uv run python run.py --headless --record {{root}}/common/recordings/so101_pick.jsonl
+
+# windowed: native MuJoCo viewer, real time, loops forever (live talk)
+viewer:
+    uv run python run.py --viewer --loop
+
+# windowed + stream link-pose-v1 (default 127.0.0.1:15700) to an external renderer
+viewer-publish addr="127.0.0.1:15700":
+    uv run python run.py --viewer --loop --publish {{addr}}
+
+# no window: physics server streaming link-pose-v1 in real time (renderer-only on screen)
+publish addr="127.0.0.1:15700":
+    uv run python run.py --publish {{addr}} --loop --no-render
+
+# open the bare robot model in the interactive viewer (drag the actuator sliders)
+view-model:
+    uv run python -m mujoco.viewer --mjcf=model/so101.xml
+
+# replay the committed recording over UDP (no physics at all)
+replay addr="127.0.0.1:15700":
+    python3 {{root}}/tools/link_pose_replay.py {{root}}/common/recordings/so101_pick.jsonl --target {{addr}} --loop
+
+# listen for link-pose-v1 packets for a few seconds (smoke test for publish/replay)
+listen port="15700" seconds="5":
+    uv run python scripts/udp_listen.py --port {{port}} --seconds {{seconds}}
+
+# overlay run.csv files (defaults to this demo's run)
+compare *csvs="":
+    uv run {{root}}/tools/compare.py {{ if csvs == "" { out / "run.csv" } else { csvs } }} -o {{out}}/compare.png
+
+# headless run + check the success criterion from run.csv (cube within tolerance of the target)
+verify: headless
+    uv run python scripts/check_run.py {{out}}/run.csv

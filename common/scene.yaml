@@ -1,0 +1,40 @@
+# Shared scene contract for every demo (see common/SPEC.md, section "Scene").
+#
+# World frame: right-handed, Z up, metres, radians. The SO-101 URDF `base_link` frame is the world
+# origin and sits on the table top (plane z = 0). Quaternions are [w, x, y, z].
+#
+# Authored and verified in 01-mujoco: with common/trajectory.yaml the arm picks the cube at
+# `cube.start`, carries it and releases it at `place_target` (see 01-mujoco/README.md for the
+# measured placement error). If you move the cube or the target, the trajectory must be re-authored
+# (`just -f 01-mujoco/Justfile author`), so please do not edit these numbers by hand.
+
+schema: so101-scene-v1
+
+physics:
+  gravity: [0.0, 0.0, -9.81]   # m/s^2
+  timestep: 0.002              # s (500 Hz); engines that cannot must record what they used
+
+table:
+  # Static box whose TOP surface is the plane z = 0. Covers the arm and the whole workspace.
+  top_z: 0.0
+  center_xy: [0.15, 0.0]       # m, table centre in world xy
+  size_xy: [0.80, 0.80]        # m (SPEC: at least 0.6 x 0.6 around the arm)
+  thickness: 0.02              # m, only for engines/renderers that need a solid box
+  friction: 1.0
+
+cube:
+  name: cube                   # the name used in link-pose-v1 "objects"
+  size: 0.03                   # m, edge length
+  mass: 0.05                   # kg
+  friction: 1.0                # sliding friction coefficient
+  restitution: 0.0
+  rgba: [0.85, 0.15, 0.15, 1.0]
+  start:
+    p: [0.20, 0.10, 0.015]     # m, cube CENTRE (resting on the table: z = size/2)
+    q: [1.0, 0.0, 0.0, 0.0]    # axis-aligned with the world
+
+place_target:
+  p: [0.20, -0.10, 0.015]      # m, where the cube CENTRE should end up
+  q: [1.0, 0.0, 0.0, 0.0]      # expected orientation (the grasp keeps the cube axis-aligned)
+  tolerance: 0.01              # m, success if |cube_xy - target_xy| <= tolerance after release
+  rgba: [0.1, 0.8, 0.2, 0.35]  # optional translucent marker for renderers (no collision)
