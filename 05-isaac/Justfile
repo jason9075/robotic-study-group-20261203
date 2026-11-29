@@ -1,0 +1,55 @@
+# Demo 05 — SO-101 pick-and-place: Isaac Sim 6 (PhysX physics + RTX renderer).
+# Run from anywhere:  just -f 05-isaac/Justfile <recipe>   (or `cd 05-isaac && just <recipe>`)
+# Isaac Sim location: $ISAACSIM_ROOT (default ~/isaacsim).
+
+root := parent_directory(justfile_directory())
+out := root / "out/05-isaac"
+py := justfile_directory() / "scripts/isaac-python.sh"
+
+# list recipes
+default:
+    @just --list --unsorted
+
+# windowed Isaac Sim, real time, repeats forever (live talk). Close the window to stop.
+run *flags: model
+    {{py}} run.py --loop {{flags}}
+
+# windowed, a single pass (writes out/05-isaac/run.csv + windowed_viewport_03_carry.png)
+once *flags: model
+    {{py}} run.py {{flags}}
+
+# windowed with the jaw collision boxes drawn (blue): "what physics sees" vs the STL meshes
+colliders: model
+    {{py}} run.py --loop --show-colliders
+
+# headless: run.csv, result.json, RTX screenshots, 10 fps frames + mp4 in out/05-isaac/
+headless *flags: model
+    {{py}} run.py --headless {{flags}}
+
+# headless physics only (no RTX frames at all) -> run.csv; same CSV as with rendering
+physics-only: model
+    {{py}} run.py --headless --no-render
+
+# headless run + PASS/FAIL check of run.csv
+verify: headless
+    {{py}} scripts/check_run.py {{out}}/run.csv
+
+# check an existing run.csv
+check csv=(out / "run.csv"):
+    {{py}} scripts/check_run.py {{csv}}
+
+# import the URDF to USD only if model/ is missing
+model:
+    @test -f model/so101/so101_new_calib/so101_new_calib.usda || just import
+
+# (re)import assets/so101/so101_new_calib.urdf -> model/so101/ with the Isaac URDF importer
+import:
+    {{py}} scripts/import_urdf.py
+
+# overlay this run with the MuJoCo run (needs 01-mujoco's uv env)
+compare:
+    cd {{root}}/01-mujoco && uv run {{root}}/tools/compare.py {{root}}/out/01-mujoco/run.csv {{out}}/run.csv -o {{out}}/compare_mujoco_vs_isaac.png
+
+# make sure no Isaac Sim / Kit process from this demo is left running
+stop:
+    -pkill -f "python3 .*[0]5-isaac/run[.]py" ; sleep 1 ; pgrep -fa "python3 .*[0]5-isaac/run[.]py" || echo "no 05-isaac process running"
