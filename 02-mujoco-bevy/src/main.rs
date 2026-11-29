@@ -9,7 +9,13 @@
 //! Instead of converting every pose, all scene content hangs under one `WorldZUp` root entity
 //! whose rotation (-90 deg about X) maps Z-up onto Bevy's Y-up. That root is the only place the
 //! convention changes.
+//!
+//! Dressing (`--dressing sim2real`, the default when `assets/props/` exists): render-side set
+//! dressing from `common/scene.yaml` `dressing:` (props, HDRI, oak desk, painted cube, "real"
+//! webcam camera); see `dressing.rs`. Purely visual: the props are never in any packet and the
+//! arm can never reach them (they sit outside the swept workspace by construction).
 
+mod dressing;
 mod net;
 mod stl;
 mod urdf;
@@ -57,6 +63,10 @@ struct Args {
     timeout: f64,
     auto_orbit: bool,
     camera: String,
+    /// "sim2real" | "bare"; None = sim2real when the props are downloaded, else bare
+    dressing: Option<String>,
+    overlay: bool,
+    repo_root: PathBuf,
 }
 
 fn parse_args() -> Args {
@@ -74,6 +84,9 @@ fn parse_args() -> Args {
         timeout: 0.0,
         auto_orbit: false,
         camera: "overview".into(),
+        dressing: None,
+        overlay: true,
+        repo_root: root.clone(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -95,6 +108,12 @@ fn parse_args() -> Args {
             "--timeout" => a.timeout = v().parse().unwrap(),
             "--auto-orbit" => a.auto_orbit = true,
             "--camera" => a.camera = v(),
+            "--dressing" => {
+                let d = v();
+                assert!(d == "sim2real" || d == "bare", "--dressing sim2real|bare");
+                a.dressing = Some(d);
+            }
+            "--no-overlay" => a.overlay = false,
             "-h" | "--help" => {
                 println!(
                     "so101-bevy-viewer: render link-pose-v1 packets (no physics)\n\
@@ -107,7 +126,9 @@ fn parse_args() -> Args {
                      --shot-at t1,t2,..   screenshot when the stream's sim_time crosses each t\n\
                      --exit-when-done     exit after the last --shot-at screenshot\n\
                      --timeout S          exit with an error after S wall seconds\n\
-                     --camera overview|closeup   initial view\n\
+                     --camera overview|closeup|real   initial view (real = the shared webcam, SPEC)\n\
+                     --dressing sim2real|bare   set dressing (default: sim2real if assets/props exists)\n\
+                     --no-overlay         hide the text overlay (clean \"photo\" frames; H toggles)\n\
                      --auto-orbit         slowly orbit (press O to toggle)"
                 );
                 std::process::exit(0);
@@ -167,6 +188,19 @@ struct SceneObject {
 #[derive(Component)]
 struct Overlay;
 
+/// The overlay's background panel (H toggles it; `--no-overlay` starts hidden).
+#[derive(Component)]
+struct OverlayPanel;
+
+/// What the dressing resolved to at startup (reported in stats.json and the overlay).
+#[derive(Resource, Clone, Default)]
+struct DressingInfo {
+    mode: &'static str,
+    props: usize,
+    hdri: bool,
+    missing: usize,
+}
+
 #[derive(Resource)]
 struct Orbit {
     target: Vec3, // Bevy frame
@@ -175,6 +209,17 @@ struct Orbit {
     dist: f32,
     auto: bool,
     home: (Vec3, f32, f32, f32),
+    /// the shared "real" webcam (fixed pose, own fov / clip planes); active while `in_real`
+    real: RealCam,
+    in_real: bool,
+}
+
+#[derive(Clone, Copy)]
+struct RealCam {
+    transform: Transform, // Bevy frame
+    vfov: f32,
+    near: f32,
+    far: f32,
 }
 
 #[derive(Resource, Default)]
@@ -205,6 +250,9 @@ struct OffscreenTarget(Handle<Image>);
 fn zup(v: Vec3) -> Vec3 {
     Vec3::new(v.x, v.z, -v.y)
 }
+
+/// vertical fov of the orbit cameras (overview / close-up), degrees
+const ORBIT_FOV: f32 = 45.0;
 
 /// close-up on the pick/place area (target, yaw, pitch, distance)
 const CLOSEUP: (Vec3, f32, f32, f32) = (Vec3::new(0.2, 0.06, 0.0), 1.3, 0.38, 0.5);
@@ -240,11 +288,14 @@ fn main() {
             ..default()
         }
     };
+    // AssetServer paths (the dressing's glb props) are repo-relative
+    let asset_plugin = AssetPlugin { file_path: args.repo_root.display().to_string(), ..default() };
+    let defaults = DefaultPlugins.set(asset_plugin);
     if args.offscreen {
-        app.add_plugins(DefaultPlugins.set(window_plugin).disable::<WinitPlugin>())
+        app.add_plugins(defaults.set(window_plugin).disable::<WinitPlugin>())
             .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(1.0 / 60.0)));
     } else {
-        app.add_plugins(DefaultPlugins.set(window_plugin));
+        app.add_plugins(defaults.set(window_plugin));
     }
 
     let shots = Shots {
@@ -288,13 +339,17 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    asset_server: Res<AssetServer>,
     args: Res<Args>,
     mut stats: ResMut<Stats>,
 ) {
-    let scene: SceneYaml = serde_yaml::from_str(
-        &std::fs::read_to_string(&args.scene).unwrap_or_else(|e| panic!("{}: {e}", args.scene.display())),
-    )
-    .expect("parse scene.yaml");
+    let scene_text =
+        std::fs::read_to_string(&args.scene).unwrap_or_else(|e| panic!("{}: {e}", args.scene.display()));
+    let scene: SceneYaml = serde_yaml::from_str(&scene_text).expect("parse scene.yaml");
+    let dressing_yaml = dressing::parse(&scene_text);
+    let real = real_camera(dressing_yaml.as_ref().map(|d| &d.camera));
+    let dress = resolve_dressing(&args, dressing_yaml);
+    let mut info = DressingInfo { mode: if dress.is_some() { "sim2real" } else { "bare" }, ..default() };
 
     let world = commands
         .spawn((WorldZUp, Transform::from_rotation(Quat::from_rotation_x(-FRAC_PI_2)), Visibility::default()))
@@ -302,45 +357,49 @@ fn setup(
 
     // --- table (static scenery; the physics side owns its own table) ---
     let t = &scene.table;
-    let wood = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.55, 0.42, 0.30),
-        perceptual_roughness: 0.7,
-        ..default()
-    });
-    let top = commands
-        .spawn((
-            Mesh3d(meshes.add(Cuboid::new(t.size_xy[0], t.size_xy[1], t.thickness))),
-            MeshMaterial3d(wood.clone()),
-            Transform::from_xyz(t.center_xy[0], t.center_xy[1], t.top_z - t.thickness / 2.0),
-        ))
-        .id();
-    commands.entity(world).add_child(top);
-    let leg_h = 0.72;
-    let leg = meshes.add(Cuboid::new(0.04, 0.04, leg_h));
-    for (sx, sy) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-        let x = t.center_xy[0] + sx * (t.size_xy[0] / 2.0 - 0.04);
-        let y = t.center_xy[1] + sy * (t.size_xy[1] / 2.0 - 0.04);
-        let e = commands
+    if let Some(d) = &dress {
+        spawn_desk(&mut commands, world, d, t.top_z, &mut meshes, &mut materials, &mut images);
+    } else {
+        let wood = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.55, 0.42, 0.30),
+            perceptual_roughness: 0.7,
+            ..default()
+        });
+        let top = commands
             .spawn((
-                Mesh3d(leg.clone()),
+                Mesh3d(meshes.add(Cuboid::new(t.size_xy[0], t.size_xy[1], t.thickness))),
                 MeshMaterial3d(wood.clone()),
-                Transform::from_xyz(x, y, t.top_z - t.thickness - leg_h / 2.0),
+                Transform::from_xyz(t.center_xy[0], t.center_xy[1], t.top_z - t.thickness / 2.0),
             ))
             .id();
-        commands.entity(world).add_child(e);
+        commands.entity(world).add_child(top);
+        let leg_h = 0.72;
+        let leg = meshes.add(Cuboid::new(0.04, 0.04, leg_h));
+        for (sx, sy) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let x = t.center_xy[0] + sx * (t.size_xy[0] / 2.0 - 0.04);
+            let y = t.center_xy[1] + sy * (t.size_xy[1] / 2.0 - 0.04);
+            let e = commands
+                .spawn((
+                    Mesh3d(leg.clone()),
+                    MeshMaterial3d(wood.clone()),
+                    Transform::from_xyz(x, y, t.top_z - t.thickness - leg_h / 2.0),
+                ))
+                .id();
+            commands.entity(world).add_child(e);
+        }
+        let floor = commands
+            .spawn((
+                Mesh3d(meshes.add(Cuboid::new(6.0, 6.0, 0.01))),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: Color::srgb(0.32, 0.33, 0.36),
+                    perceptual_roughness: 0.95,
+                    ..default()
+                })),
+                Transform::from_xyz(t.center_xy[0], t.center_xy[1], t.top_z - t.thickness - leg_h - 0.005),
+            ))
+            .id();
+        commands.entity(world).add_child(floor);
     }
-    let floor = commands
-        .spawn((
-            Mesh3d(meshes.add(Cuboid::new(6.0, 6.0, 0.01))),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::srgb(0.32, 0.33, 0.36),
-                perceptual_roughness: 0.95,
-                ..default()
-            })),
-            Transform::from_xyz(t.center_xy[0], t.center_xy[1], t.top_z - t.thickness - leg_h - 0.005),
-        ))
-        .id();
-    commands.entity(world).add_child(floor);
 
     // --- place-target marker: purely visual, translucent, no collision anywhere ---
     let pt = &scene.place_target;
@@ -358,16 +417,44 @@ fn setup(
         ))
         .id();
     commands.entity(world).add_child(marker);
+    if dress.is_some() {
+        // dressed: a square of coloured masking tape around the target instead of a glowing
+        // decal (what a real lab would put on the desk); the translucent fill stays faint
+        commands.entity(marker).insert(Visibility::Hidden);
+        let tape = materials.add(StandardMaterial {
+            base_color: Color::srgb(pt.rgba[0] * 0.8 + 0.1, pt.rgba[1] * 0.8 + 0.1, pt.rgba[2] * 0.8 + 0.1),
+            perceptual_roughness: 0.85,
+            ..default()
+        });
+        let (half, w, th) = ((scene.cube.size + 0.016) / 2.0, 0.006, 0.0003);
+        for (dx, dy, sx, sy) in [
+            (0.0, half, 2.0 * half + w, w),
+            (0.0, -half, 2.0 * half + w, w),
+            (half, 0.0, w, 2.0 * half - w),
+            (-half, 0.0, w, 2.0 * half - w),
+        ] {
+            let e = commands
+                .spawn((
+                    Mesh3d(meshes.add(Cuboid::new(sx, sy, th))),
+                    MeshMaterial3d(tape.clone()),
+                    Transform::from_xyz(pt.p[0] + dx, pt.p[1] + dy, t.top_z + th / 2.0),
+                    bevy::light::NotShadowCaster,
+                ))
+                .id();
+            commands.entity(world).add_child(e);
+        }
+    }
 
     // --- cube: exists in this renderer's scene; drawn only while a packet carries "cube" ---
+    let cube_mat = match &dress {
+        Some(d) => cube_material(d, &mut images),
+        None => StandardMaterial { base_color: srgba(scene.cube.rgba), perceptual_roughness: 0.5, ..default() },
+    };
+    let cube_mesh = Mesh::from(Cuboid::new(1.0, 1.0, 1.0)).with_generated_tangents().expect("cube tangents");
     let cube = commands
         .spawn((
-            Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: srgba(scene.cube.rgba),
-                perceptual_roughness: 0.5,
-                ..default()
-            })),
+            Mesh3d(meshes.add(cube_mesh)),
+            MeshMaterial3d(materials.add(cube_mat)),
             Transform::from_scale(Vec3::splat(scene.cube.size)),
             Visibility::Hidden,
             SceneObject { name: scene.cube.name.clone(), base_size: scene.cube.size },
@@ -425,24 +512,79 @@ fn setup(
         mesh_cache.len()
     );
 
-    // --- lights ---
-    commands.spawn((
-        DirectionalLight { illuminance: 9000.0, shadow_maps_enabled: true, ..default() },
-        // from front-left-above in the Z-up world
-        Transform::from_translation(zup(Vec3::new(0.6, 0.5, 1.2))).looking_at(Vec3::ZERO, Vec3::Y),
-        CascadeShadowConfigBuilder {
-            num_cascades: 2,
-            minimum_distance: 0.05,
-            first_cascade_far_bound: 0.9,
-            maximum_distance: 4.0,
-            ..default()
+    // --- dressing props: glTF scenes (Y up) posed in the Z-up world; purely visual ---
+    if let Some(d) = &dress {
+        for (p, rel) in &d.props {
+            let pose = commands
+                .spawn((
+                    Name::new(p.name.clone()),
+                    Transform {
+                        translation: Vec3::from(p.p),
+                        rotation: Quat::from_xyzw(p.q[1], p.q[2], p.q[3], p.q[0]).normalize(),
+                        scale: Vec3::splat(p.scale),
+                    },
+                    Visibility::default(),
+                ))
+                .id();
+            // glTF (x, y, z) -> prop frame (x, -z, y): +90 deg about X (SPEC coordinate rule)
+            let gltf = commands
+                .spawn((
+                    bevy::world_serialization::WorldAssetRoot(
+                        asset_server.load(bevy::gltf::GltfAssetLabel::Scene(0).from_asset(rel.clone())),
+                    ),
+                    Transform::from_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+                ))
+                .id();
+            commands.entity(pose).add_child(gltf);
+            commands.entity(world).add_child(pose);
         }
-        .build(),
-    ));
-    commands.spawn((
-        PointLight { intensity: 40_000.0, range: 5.0, shadow_maps_enabled: false, ..default() },
-        Transform::from_translation(zup(Vec3::new(-0.4, -0.6, 0.8))),
-    ));
+        info.props = d.props.len();
+        info.missing = d.missing.len();
+    }
+
+    // --- lights: dressed = HDRI image-based lighting + one key light; else the original rig ---
+    let env = dress.as_ref().and_then(|d| environment(d, &mut images));
+    info.hdri = env.is_some();
+    if let (Some(d), Some(_)) = (&dress, &env) {
+        let k = &d.yaml.key_light;
+        commands.spawn((
+            DirectionalLight {
+                illuminance: k.illuminance_lux,
+                color: Color::srgb(k.color_srgb[0], k.color_srgb[1], k.color_srgb[2]),
+                shadow_maps_enabled: true,
+                contact_shadows_enabled: true,
+                ..default()
+            },
+            Transform::default().looking_to(zup(Vec3::from(k.direction)), Vec3::Y),
+            CascadeShadowConfigBuilder {
+                num_cascades: 3,
+                minimum_distance: 0.05,
+                first_cascade_far_bound: 1.0,
+                maximum_distance: 6.0,
+                ..default()
+            }
+            .build(),
+        ));
+        commands.insert_resource(GlobalAmbientLight::NONE);
+    } else {
+        commands.spawn((
+            DirectionalLight { illuminance: 9000.0, shadow_maps_enabled: true, ..default() },
+            // from front-left-above in the Z-up world
+            Transform::from_translation(zup(Vec3::new(0.6, 0.5, 1.2))).looking_at(Vec3::ZERO, Vec3::Y),
+            CascadeShadowConfigBuilder {
+                num_cascades: 2,
+                minimum_distance: 0.05,
+                first_cascade_far_bound: 0.9,
+                maximum_distance: 4.0,
+                ..default()
+            }
+            .build(),
+        ));
+        commands.spawn((
+            PointLight { intensity: 40_000.0, range: 5.0, shadow_maps_enabled: false, ..default() },
+            Transform::from_translation(zup(Vec3::new(-0.4, -0.6, 0.8))),
+        ));
+    }
 
     // --- camera ---
     let (target, yaw, pitch, dist) = match args.camera.as_str() {
@@ -457,6 +599,8 @@ fn setup(
         dist,
         auto: args.auto_orbit,
         home: (target, yaw, pitch, dist),
+        real,
+        in_real: args.camera == "real",
     });
     let mut offscreen = None;
     let mut cam = commands.spawn((
@@ -478,6 +622,31 @@ fn setup(
         cam.insert(RenderTarget::Image(handle.clone().into()));
         offscreen = Some(handle);
     }
+    if let Some((cubemap, nits, show_bg)) = &env {
+        // physically based look: HDR target, fixed indoor exposure (deterministic frames), SSAO +
+        // screen-space contact shadows (both need MSAA off; TAA does the anti-aliasing)
+        cam.insert((
+            bevy::camera::Hdr,
+            bevy::camera::Exposure { ev100: DRESSED_EV100 },
+            Msaa::Off,
+            bevy::anti_alias::taa::TemporalAntiAliasing::default(),
+            bevy::pbr::ScreenSpaceAmbientOcclusion {
+                quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High,
+                radius: 0.12,
+                constant_object_thickness: 0.05,
+                ..default()
+            },
+            bevy::pbr::ContactShadows { length: 0.06, thickness: 0.01, ..default() },
+            bevy::light::GeneratedEnvironmentMapLight {
+                environment_map: cubemap.clone(),
+                intensity: *nits,
+                ..default()
+            },
+        ));
+        if *show_bg {
+            cam.insert(bevy::light::Skybox { image: Some(cubemap.clone()), brightness: *nits, ..default() });
+        }
+    }
     let cam = cam.id();
     if let Some(h) = offscreen {
         commands.insert_resource(OffscreenTarget(h));
@@ -495,6 +664,8 @@ fn setup(
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.6)),
             UiTargetCamera(cam),
+            OverlayPanel,
+            if args.overlay { Visibility::Inherited } else { Visibility::Hidden },
         ))
         .with_child((
             Text::new("waiting for link-pose-v1 ..."),
@@ -506,11 +677,182 @@ fn setup(
         commands.spawn((
             Node { position_type: PositionType::Absolute, bottom: px(8), left: px(12), ..default() },
             UiTargetCamera(cam),
-            Text::new("L-drag orbit | R-drag pan | wheel zoom | O auto-orbit | R reset | C close-up | P screenshot | Esc quit"),
+            Text::new("L-drag orbit | R-drag pan | wheel zoom | O auto-orbit | R reset | C close-up | V real webcam | H overlay | P screenshot | Esc quit"),
             TextFont { font_size: FontSize::Px(13.0), ..default() },
             TextColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
+            OverlayPanel,
+            if args.overlay { Visibility::Inherited } else { Visibility::Hidden },
         ));
     }
+    commands.insert_resource(info);
+}
+
+// ---------------------------------------------------------------------------------------------
+// dressing helpers (see dressing.rs and common/SPEC.md "Dressing (sim2real)")
+
+/// Fixed camera exposure for the dressed scene (EV100). With the 2000 lux key light a ~0.7-albedo
+/// desk lands mid-grey, like a webcam's auto exposure would put it.
+const DRESSED_EV100: f32 = 9.0;
+/// The HDRI is scaled so that, at `hdri.intensity` = 1, it alone puts this many lux on the desk
+/// (horizontal illuminance from the upper hemisphere): a typical office level (SPEC camera note).
+/// HDR files carry relative radiance; this is the one Bevy-side calibration constant.
+const HDRI_DESK_LUX: f32 = 500.0;
+/// Cubemap face size for the HDRI (power of two; the GPU prefilters it for IBL).
+const HDRI_FACE_PX: u32 = 1024;
+
+/// The shared "real" webcam (SPEC `dressing.camera`); needs no assets. Defaults mirror the SPEC
+/// numbers in case scene.yaml has no dressing section.
+fn real_camera(c: Option<&dressing::CameraYaml>) -> RealCam {
+    let (pos, at, vfov, near, far) = match c {
+        Some(c) => (Vec3::from(c.position), Vec3::from(c.look_at), c.vfov_rad(), c.near, c.far),
+        None => (Vec3::new(1.05, -0.38, 0.55), Vec3::new(0.1, 0.0, 0.06), 43.0f32.to_radians(), 0.05, 20.0),
+    };
+    RealCam { transform: Transform::from_translation(zup(pos)).looking_at(zup(at), Vec3::Y), vfov, near, far }
+}
+
+/// Decide sim2real vs bare and print the ONE dressing log line (SPEC fallback rule).
+fn resolve_dressing(args: &Args, yaml: Option<dressing::DressingYaml>) -> Option<dressing::Dressing> {
+    if args.dressing.as_deref() == Some("bare") {
+        info!("dressing: bare (--dressing bare)");
+        return None;
+    }
+    let Some(yaml) = yaml else {
+        warn!("dressing: common/scene.yaml has no dressing section; using the bare scene");
+        return None;
+    };
+    let rel_root = yaml.assets_root.clone();
+    let d = dressing::Dressing::resolve(yaml, &args.repo_root);
+    if !d.root.is_dir() && args.dressing.is_none() {
+        warn!("dressing: {rel_root} missing (run 'just props'); using the bare scene");
+        return None;
+    }
+    if d.missing.is_empty() {
+        info!("dressing: sim2real ({} props, HDRI, desk + cube textures from {rel_root})", d.props.len());
+    } else {
+        warn!(
+            "dressing: sim2real with {} file(s) missing under {rel_root} (run 'just props'); skipped: {}",
+            d.missing.len(),
+            d.missing.join(", ")
+        );
+    }
+    Some(d)
+}
+
+fn tex(images: &mut Assets<Image>, t: Option<dressing::Texture>) -> (Option<Handle<Image>>, f32) {
+    match t {
+        Some(t) => (Some(images.add(t.image)), t.mean_g),
+        None => (None, 0.0),
+    }
+}
+
+/// The dressed desk: oak-veneer top (world-metre UVs) + steel legs + floor at -height.
+fn spawn_desk(
+    commands: &mut Commands,
+    world: Entity,
+    d: &dressing::Dressing,
+    top_z: f32,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
+) {
+    let tv = &d.yaml.table_visual;
+    let (diff, _) = tex(images, dressing::load_texture(&d.texture(&tv.texture, "diff"), true, None));
+    let (nor, _) = tex(images, dressing::load_texture(&d.texture(&tv.texture, "nor_gl"), false, None));
+    let (arm, _) = tex(images, dressing::load_texture(&d.texture(&tv.texture, "arm"), false, None));
+    let c = tv.base_color_srgb;
+    let oak = materials.add(StandardMaterial {
+        base_color: if diff.is_some() { Color::WHITE } else { Color::srgb(c[0], c[1], c[2]) },
+        base_color_texture: diff,
+        normal_map_texture: nor,
+        // arm = AO (R), roughness (G), metal (B): the factors multiply the map
+        perceptual_roughness: if arm.is_some() { 1.0 } else { tv.roughness },
+        metallic: 0.0,
+        metallic_roughness_texture: arm.clone(),
+        occlusion_texture: arm,
+        reflectance: 0.5,
+        ..default()
+    });
+    let size = Vec3::new(tv.size_xy[0], tv.size_xy[1], tv.thickness);
+    let center = Vec3::new(tv.center_xy[0], tv.center_xy[1], top_z - tv.thickness / 2.0);
+    let top = commands
+        .spawn((
+            Mesh3d(meshes.add(dressing::world_uv_box(size, center, tv.texture.tile_size_m))),
+            MeshMaterial3d(oak),
+            Transform::from_translation(center),
+        ))
+        .id();
+    commands.entity(world).add_child(top);
+
+    let steel = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.12, 0.12, 0.13),
+        metallic: 0.9,
+        perceptual_roughness: 0.4,
+        ..default()
+    });
+    let leg_h = tv.height - tv.thickness;
+    let leg = meshes.add(Cuboid::new(0.05, 0.05, leg_h));
+    for (sx, sy) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+        let x = tv.center_xy[0] + sx * (tv.size_xy[0] / 2.0 - 0.06);
+        let y = tv.center_xy[1] + sy * (tv.size_xy[1] / 2.0 - 0.06);
+        let e = commands
+            .spawn((Mesh3d(leg.clone()), MeshMaterial3d(steel.clone()), Transform::from_xyz(x, y, top_z - tv.thickness - leg_h / 2.0)))
+            .id();
+        commands.entity(world).add_child(e);
+    }
+    // With the HDRI as backdrop its own (photographed) floor reads far better than a flat plane.
+    if d.hdri.is_some() && d.yaml.hdri.show_background {
+        return;
+    }
+    let floor = commands
+        .spawn((
+            Mesh3d(meshes.add(Cuboid::new(8.0, 8.0, 0.01))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.36, 0.36, 0.37),
+                perceptual_roughness: 0.85,
+                ..default()
+            })),
+            Transform::from_xyz(tv.center_xy[0], tv.center_xy[1], top_z - tv.height - 0.005),
+        ))
+        .id();
+    commands.entity(world).add_child(floor);
+}
+
+/// Red-painted wooden cube: paint colour + wood-grain normal/roughness maps, one tile per face.
+fn cube_material(d: &dressing::Dressing, images: &mut Assets<Image>) -> StandardMaterial {
+    let cm = &d.yaml.cube_material;
+    let t = &cm.texture;
+    let (nor, _) =
+        tex(images, dressing::load_texture(&d.texture(t, "nor_gl"), false, Some(t.normal_strength.unwrap_or(1.0))));
+    let (rough, mean) = tex(images, dressing::load_texture(&d.texture(t, "rough"), false, None));
+    let c = cm.base_color_srgb;
+    StandardMaterial {
+        base_color: Color::srgb(c[0], c[1], c[2]),
+        // the grain modulates roughness around the paint's mean value
+        perceptual_roughness: if rough.is_some() { (cm.roughness / mean.max(0.05)).min(1.0) } else { cm.roughness },
+        metallic: cm.metallic,
+        metallic_roughness_texture: rough,
+        normal_map_texture: nor,
+        clearcoat: cm.clearcoat,
+        clearcoat_perceptual_roughness: 0.3,
+        ..default()
+    }
+}
+
+/// HDRI -> (cubemap, luminance scale in cd/m2 per HDR unit, show as background).
+fn environment(d: &dressing::Dressing, images: &mut Assets<Image>) -> Option<(Handle<Image>, f32, bool)> {
+    let path = d.hdri.as_ref()?;
+    let t0 = Instant::now();
+    let cm = dressing::load_hdri_cubemap(path, HDRI_FACE_PX, d.yaml.hdri.yaw_deg)?;
+    let nits = d.yaml.hdri.intensity * HDRI_DESK_LUX / cm.e_up.max(1e-6);
+    info!(
+        "HDRI {} -> {}px cubemap in {:.2} s; unscaled desk illuminance {:.3} units -> scale {:.0} cd/m2 per unit",
+        path.display(),
+        HDRI_FACE_PX,
+        t0.elapsed().as_secs_f32(),
+        cm.e_up,
+        nits
+    );
+    Some((images.add(cm.image), nits, d.yaml.hdri.show_background))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -584,25 +926,35 @@ fn take_scheduled_shots(
     let now = pkt.sim_time;
     let prev = stats.last_sim_time.replace(now);
     let Some(prev) = prev else { return };
+    // Every threshold crossed since the last frame is served by ONE capture of this frame: two
+    // Screenshot entities on the same target in one frame lose one of the images (seen when a
+    // dressed frame takes longer than the 1/30 s shot spacing of `just video`).
+    let mut paths = vec![];
     while shots.next < shots.requested.len() {
         let (t, path) = shots.requested[shots.next].clone();
         if !(prev < t && now >= t) {
             break;
         }
         info!("screenshot at sim_time {now:.3} -> {}", path.display());
-        let saved = shots.saved.clone();
-        let shot = match &off {
-            Some(o) => Screenshot::image(o.0.clone()),
-            None => Screenshot::primary_window(),
-        };
-        commands
-            .spawn(shot)
-            .observe(save_to_disk(path))
-            .observe(move |_: On<ScreenshotCaptured>| {
-                saved.fetch_add(1, Ordering::SeqCst);
-            });
+        paths.push(path);
         shots.next += 1;
     }
+    if paths.is_empty() {
+        return;
+    }
+    let n = paths.len();
+    let saved = shots.saved.clone();
+    let shot = match &off {
+        Some(o) => Screenshot::image(o.0.clone()),
+        None => Screenshot::primary_window(),
+    };
+    let mut e = commands.spawn(shot);
+    for path in paths {
+        e.observe(save_to_disk(path));
+    }
+    e.observe(move |_: On<ScreenshotCaptured>| {
+        saved.fetch_add(n, Ordering::SeqCst);
+    });
 }
 
 fn orbit_camera(
@@ -611,8 +963,19 @@ fn orbit_camera(
     motion: Option<Res<AccumulatedMouseMotion>>,
     scroll: Option<Res<AccumulatedMouseScroll>>,
     time: Res<Time>,
-    mut cam: Query<&mut Transform, With<Camera3d>>,
+    mut cam: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
 ) {
+    if orbit.in_real {
+        // the shared webcam: fixed pose and lens, mouse ignored (R / C / V leave it)
+        let r = orbit.real;
+        for (mut tf, mut proj) in &mut cam {
+            *tf = r.transform;
+            if let Projection::Perspective(p) = proj.as_mut() {
+                (p.fov, p.near, p.far) = (r.vfov, r.near, r.far);
+            }
+        }
+        return;
+    }
     if let (Some(b), Some(m)) = (buttons.as_ref(), motion.as_ref()) {
         if b.pressed(MouseButton::Left) {
             orbit.yaw -= m.delta.x * 0.006;
@@ -636,9 +999,12 @@ fn orbit_camera(
         orbit.yaw += time.delta_secs() * 0.15;
     }
     let rot = Quat::from_euler(EulerRot::YXZ, orbit.yaw, -orbit.pitch, 0.0);
-    for mut tf in &mut cam {
+    for (mut tf, mut proj) in &mut cam {
         tf.translation = orbit.target + rot * Vec3::new(0.0, 0.0, orbit.dist);
         tf.look_at(orbit.target, Vec3::Y);
+        if let Projection::Perspective(p) = proj.as_mut() {
+            (p.fov, p.near, p.far) = (ORBIT_FOV.to_radians(), 0.01, 1000.0);
+        }
     }
 }
 
@@ -647,6 +1013,7 @@ fn keyboard(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut orbit: ResMut<Orbit>,
     args: Res<Args>,
+    mut panels: Query<&mut Visibility, With<OverlayPanel>>,
     mut n: Local<u32>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -656,9 +1023,19 @@ fn keyboard(
     }
     if keys.just_pressed(KeyCode::KeyR) {
         (orbit.target, orbit.yaw, orbit.pitch, orbit.dist) = orbit.home;
+        orbit.in_real = false;
     }
     if keys.just_pressed(KeyCode::KeyC) {
         (orbit.target, orbit.yaw, orbit.pitch, orbit.dist) = CLOSEUP;
+        orbit.in_real = false;
+    }
+    if keys.just_pressed(KeyCode::KeyV) {
+        orbit.in_real = !orbit.in_real;
+    }
+    if keys.just_pressed(KeyCode::KeyH) {
+        for mut v in &mut panels {
+            *v = if *v == Visibility::Hidden { Visibility::Inherited } else { Visibility::Hidden };
+        }
     }
     if keys.just_pressed(KeyCode::KeyP) || keys.just_pressed(KeyCode::F12) {
         let path = args.out_dir.join(format!("manual_{:03}.png", *n));
@@ -674,6 +1051,8 @@ fn keyboard(
 fn update_overlay(
     rx: Res<net::Receiver>,
     stats: Res<Stats>,
+    info: Res<DressingInfo>,
+    orbit: Res<Orbit>,
     time: Res<Time>,
     mut fps: Local<f32>,
     mut text: Query<&mut Text, With<Overlay>>,
@@ -681,7 +1060,17 @@ fn update_overlay(
     let dt = time.delta_secs().max(1e-4);
     *fps = if *fps == 0.0 { 1.0 / dt } else { *fps * 0.95 + 0.05 / dt };
     let Ok(mut text) = text.single_mut() else { return };
-    let header = "RENDERER  Bevy 0.20.1 (wgpu) - zero physics\n";
+    let dress = match info.mode {
+        "sim2real" => format!(
+            "sim2real ({} visual props{}{})",
+            info.props,
+            if info.hdri { ", HDRI" } else { "" },
+            if info.missing > 0 { format!(", {} missing", info.missing) } else { String::new() }
+        ),
+        _ => "bare".to_string(),
+    };
+    let cam = if orbit.in_real { "real (webcam, SPEC)" } else { "orbit" };
+    let header = format!("RENDERER  Bevy 0.20.1 (wgpu) - zero physics\nscene     {dress}   camera {cam}\n");
     let s = match rx.latest.as_ref() {
         None => format!(
             "{header}PHYSICS   (none yet)\nwaiting for link-pose-v1 on udp://{}\nrender    {:.0} fps",
@@ -715,6 +1104,8 @@ fn finish(
     rx: Res<net::Receiver>,
     stats: Res<Stats>,
     args: Res<Args>,
+    info: Res<DressingInfo>,
+    orbit: Res<Orbit>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let all = !shots.requested.is_empty() && shots.saved.load(Ordering::SeqCst) >= shots.requested.len();
@@ -737,6 +1128,11 @@ fn finish(
     let report = serde_json::json!({
         "renderer": "bevy 0.20.1",
         "physics_in_renderer": false,
+        "dressing": info.mode,
+        "dressing_props": info.props,
+        "dressing_hdri": info.hdri,
+        "dressing_missing_files": info.missing,
+        "camera": if orbit.in_real { "real" } else { args.camera.as_str() },
         "mode": if args.offscreen { "offscreen" } else { "window" },
         "listen": rx.addr,
         "source": last.map(|p| p.source.clone()),

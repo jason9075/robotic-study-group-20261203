@@ -67,21 +67,50 @@ shots-live:
 shots-window:
     WINDOW=1 scripts/shoot.sh replay window_overview overview
 
-# headless: one full 15 s pick-and-place of live MuJoCo physics, offscreen frames -> out/02-mujoco-bevy/demo.mp4
-video fps="30" camera="overview":
+# headless: one full 15 s pick-and-place of live MuJoCo physics, offscreen frames -> out/02-mujoco-bevy/<name>.mp4
+# (extra args go to the renderer, e.g. --dressing bare, --no-overlay)
+video fps="30" camera="overview" name="demo" *args="":
     #!/usr/bin/env bash
     set -euo pipefail
-    frames={{out}}/video_frames
+    frames={{out}}/video_frames_$(echo {{name}} | tr / _)
+    [[ "{{name}}" == demo ]] && frames={{out}}/video_frames
     rm -rf "$frames"
+    mkdir -p "$(dirname {{out}}/{{name}}.mp4)"
     # one screenshot every 1/fps s of sim time over the whole 15 s trajectory (shots fire on sim_time crossings)
     shots=$(python3 -c 'import sys; f=int(sys.argv[1]); print(",".join("%.4f" % ((i + 1) / f) for i in range(15 * f - 1)))' {{fps}})
-    SHOTS="$shots" scripts/shoot.sh live video_frames {{camera}} --timeout 90 | grep -v '^  .*\.png$'
+    SHOTS="$shots" scripts/shoot.sh live "${frames#{{out}}/}" {{camera}} --timeout 90 {{args}} | grep -v '^  .*\.png$'
     # shot_<i>_t<time>.png: <i> is not zero-padded past 99, so link frames in numeric order first
     (cd "$frames" && ls shot_*.png | sort -t_ -k2,2n | awk '{printf "ln -sf %s f_%04d.png\n", $0, NR-1}' | sh)
     ffmpeg -y -loglevel error -framerate {{fps}} -i "$frames/f_%04d.png" \
-        -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart {{out}}/demo.mp4
-    ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate:format=duration -of csv=p=0 {{out}}/demo.mp4
-    echo "-> {{out}}/demo.mp4"
+        -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart {{out}}/{{name}}.mp4
+    ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate:format=duration -of csv=p=0 {{out}}/{{name}}.mp4
+    echo "-> {{out}}/{{name}}.mp4"
+
+# --- sim2real dressing (common/scene.yaml dressing:, assets via `just props` at the repo root) ---
+# The live/replay/run/video recipes above already show the dressing when assets/props exists;
+# pass --dressing bare to any of them for the original look, --camera real for the webcam view.
+
+# headless: dressed stills from the recording -> out/02-mujoco-bevy/sim2real/{real_cam,overview,closeup,real_cam_bare,bare_vs_sim2real}.png
+shots-sim2real t="8.0":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    d={{out}}/sim2real
+    mkdir -p "$d"
+    SHOTS={{t}} scripts/shoot.sh replay sim2real/_real real --no-overlay --dressing sim2real
+    cp "$(ls {{out}}/sim2real/_real/shot_*.png | head -1)" "$d/real_cam.png"
+    cp {{out}}/sim2real/_real/stats.json "$d/stats_real.json"
+    SHOTS={{t}} scripts/shoot.sh replay sim2real/_overview overview --dressing sim2real
+    cp "$(ls {{out}}/sim2real/_overview/shot_*.png | head -1)" "$d/overview.png"
+    SHOTS={{t}} scripts/shoot.sh replay sim2real/_closeup closeup --no-overlay --dressing sim2real
+    cp "$(ls {{out}}/sim2real/_closeup/shot_*.png | head -1)" "$d/closeup.png"
+    SHOTS={{t}} scripts/shoot.sh replay sim2real/_bare real --no-overlay --dressing bare
+    cp "$(ls {{out}}/sim2real/_bare/shot_*.png | head -1)" "$d/real_cam_bare.png"
+    ffmpeg -y -loglevel error -i "$d/real_cam_bare.png" -i "$d/real_cam.png" -filter_complex hstack "$d/bare_vs_sim2real.png"
+    echo "-> $d/{real_cam,overview,closeup,real_cam_bare,bare_vs_sim2real}.png"
+
+# headless: the full pick-and-place through the "real" webcam, dressed, no overlay -> out/02-mujoco-bevy/sim2real/real_cam.mp4
+video-real fps="30":
+    just video {{fps}} real sim2real/real_cam --no-overlay --dressing sim2real
 
 # full headless verification: replay + live, both cameras (about 70 s)
 verify: shots-replay shots-live

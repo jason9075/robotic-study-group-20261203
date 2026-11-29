@@ -163,6 +163,10 @@ render    <fps> fps
 | Screenshots | `--shot-at t1,..` fires when stream `sim_time` crosses each t (works with mid-stream starts and loops). `Screenshot::image(target)` offscreen or `Screenshot::primary_window()` windowed, then `save_to_disk`. Manual `P`/`F12` -> `manual_NNN.png` | `02-mujoco-bevy/src/main.rs:574-606,662-668` |
 | Exit/report | `--exit-when-done` / `--timeout S`. Waits 300 ms for PNG writes, then writes `stats.json`. A timeout exits with an error | `02-mujoco-bevy/src/main.rs:712-770` |
 
+The table above is the **bare** scene (`--dressing bare`, or no `assets/props/`). The sim2real
+dressing replaces the table, lights, cube material and camera post-processing; see section 10.
+(Line references in this table predate the dressing change and are approximate.)
+
 ## 7. How to run
 
 Run from `02-mujoco-bevy/` (`just <recipe>`) or with `just -f 02-mujoco-bevy/Justfile <recipe>`.
@@ -184,6 +188,18 @@ Run from `02-mujoco-bevy/` (`just <recipe>`) or with `just -f 02-mujoco-bevy/Jus
 | `just replay` | Bevy window + `link_pose_replay.py common/recordings/so101_pick.jsonl --loop` |
 | `just feed-replay [addr]` | Replay feeder only (pair with `just run`) |
 
+All window recipes show the sim2real dressing by default when `assets/props/` exists (run
+`just props` at the repo root once). Append `--dressing bare` for the original look, or
+`--camera real` to start in the shared webcam view (key `V` toggles it at runtime).
+
+**Sim2real stills and video**
+
+| Recipe | Output (`out/02-mujoco-bevy/sim2real/`) |
+|---|---|
+| `just shots-sim2real [t=8.0]` | `real_cam.png`, `overview.png`, `closeup.png`, `real_cam_bare.png`, `bare_vs_sim2real.png` (replay of the recording, frame at sim_time t) |
+| `just video-real [fps=30]` | `real_cam.mp4`: the full 15 s pick-and-place of live MuJoCo physics through the `real` camera, dressed, no overlay |
+| `just video fps camera name *args` | generic: `just video 30 real sim2real/real_cam --no-overlay` is what `video-real` runs |
+
 **Headless verification** (`02-mujoco-bevy/scripts/shoot.sh <replay|live> <subdir> <camera>`)
 
 | Recipe | Output |
@@ -200,7 +216,8 @@ Run from `02-mujoco-bevy/` (`just <recipe>`) or with `just -f 02-mujoco-bevy/Jus
 
 Renderer flags (`--help`, `02-mujoco-bevy/src/main.rs:98-113`): `--listen`, `--urdf`, `--scene`,
 `--out`, `--offscreen`, `--size`, `--shot-at`, `--exit-when-done`, `--timeout`,
-`--camera overview|closeup`, `--auto-orbit`.
+`--camera overview|closeup|real`, `--auto-orbit`, `--dressing sim2real|bare`, `--no-overlay`.
+Keys: `V` real webcam on/off, `H` hide/show the overlay (plus the original `O R C P Esc`).
 
 ## 8. Outputs (`out/02-mujoco-bevy/`)
 
@@ -258,3 +275,53 @@ the Bevy cube stays hidden. There is no Justfile recipe for it; it was produced 
   table size and cube colour come from `common/scene.yaml`, not from the physics.
 - **Single listener:** only one renderer can bind :15700 at a time. Use `--listen` /
   `feed-* addr` for a second port.
+
+## 10. Sim2real dressing (`--dressing sim2real`)
+
+Goal: make the Bevy frame look like a photo of a real desk taken by a USB webcam, using the shared
+contract in `common/scene.yaml` -> `dressing:` (`common/SPEC.md`, "Dressing (sim2real)"). It is
+**render-side only**: no packet, pose, physics number or `run.csv` changes. The props are not in
+any packet; Bevy draws them as its own scenery, and they sit outside the arm's swept workspace.
+Code: `02-mujoco-bevy/src/dressing.rs` (YAML, asset checks, texture/HDRI loaders, desk mesh) and
+the dressing helpers in `02-mujoco-bevy/src/main.rs` (`resolve_dressing`, `spawn_desk`,
+`cube_material`, `environment`, `real_camera`).
+
+| Item | Implementation |
+|---|---|
+| Props (8) | `<id>/model.glb` loaded by Bevy's glTF loader (`WorldAssetRoot` + `GltfAssetLabel::Scene(0)`). Each prop is an entity with the SPEC pose `p`, `q`, `scale` under the `WorldZUp` root, with one child rotated +90 deg about X for glTF Y-up -> prop Z-up, i.e. `world = p + R(q) * scale * (x, -z, y)`. The `AssetPlugin` root is the repo root, so asset paths are `assets/props/...`. Every prop is visual (no colliders: Bevy has no physics) |
+| HDRI | `hdri/university_workshop_2k.hdr` decoded with the `image` crate and resampled on the CPU into a 1024 px `Rgba16Float` cubemap (bilinear; Blender's equirect convention in the Z-up world; `yaw_deg` about world Z; ~0.5 s at startup). Used as both a `Skybox` (`show_background`) and a `GeneratedEnvironmentMapLight` (GPU prefiltered diffuse + specular IBL) |
+| HDRI calibration | HDR files carry relative radiance. Bevy wants cd/m2. The loader integrates the cubemap's upward illuminance (3.24 units for this HDRI) and scales it so the HDRI alone puts `HDRI_DESK_LUX` = 500 lux on the desk at `intensity` 1.0 (scale = 154 cd/m2 per unit). `intensity` multiplies that linearly |
+| Key light | `DirectionalLight` from `key_light` (2000 lux, warm white, travel direction (-0.4, 0.3, -1)), shadow maps + screen-space contact shadows, 3 cascades to 6 m. `GlobalAmbientLight::NONE`: the HDRI is the fill |
+| Camera post | `Hdr`, fixed `Exposure` EV100 9.0 (deterministic frames), `Msaa::Off` + `TemporalAntiAliasing`, `ScreenSpaceAmbientOcclusion` (radius 0.12 m, thickness 0.05 m), `ContactShadows` (length 6 cm) |
+| Desk | `table_visual`: 1.40 x 1.10 x 0.03 m oak-veneer top, still top at z = 0, with world-metre UVs (one tile = 1.83 m) on every face, plus generated tangents. `diff` (sRGB) + `nor_gl` + `arm` (AO / roughness / metal). Four steel legs down to z = -0.75. The floor plane is dropped while the HDRI is the backdrop: the photographed floor reads better than a flat plane |
+| Textures | Decoded synchronously, with a CPU box-filtered mip chain (in linear light for sRGB) and a repeating 16x anisotropic sampler. Loaded JPEGs have no mips, and a grazing desk top would shimmer without them |
+| Cube | Same entity and pose path. Only the material changes: paint `base_color_srgb` (0.78, 0.09, 0.07), clearcoat 0.3, wood-grain `nor_gl` flattened to `normal_strength` 0.5 on the CPU, and the `rough` map scaled so its mean equals `roughness` 0.45. The Cuboid UVs give one tile per face. The 1 mm `bevel_m` is not modelled |
+| Place target | The glowing decal is replaced by a square of matte coloured tape (4 strips, 6 mm wide) around the target |
+| `real` camera | `dressing.camera`: at (1.05, -0.38, 0.55) looking at (0.1, 0, 0.06), +Z up, vertical FOV 2 atan(tan(35 deg) * 720/1280) = 43.0 deg (fx = 914 px at 1280x720), near 0.05, far 20. `--camera real` or key `V`. It needs no assets and also works with `--dressing bare` |
+
+**Fallback.** `resolve_dressing` prints exactly one line. With no `assets/props/` and no
+`--dressing` flag, it prints `dressing: assets/props missing (run 'just props'); using the bare
+scene` and draws the bare scene exactly as before (only the overlay gains a `scene` line). With `--dressing sim2real` and files
+missing, it prints `dressing: sim2real with N file(s) missing ...; skipped: ...`. It then draws the
+desk in plain `base_color_srgb` / `roughness`, the cube in plain paint, no props, and keeps the
+original light rig in place of the HDRI. Both paths were tested with a copy of `scene.yaml` whose
+`assets_root` points at a missing directory.
+
+**Measured** (offscreen, RTX 3080 Ti, replay of `common/recordings/so101_pick.jsonl`):
+
+| Check | Result |
+|---|---|
+| Real-camera geometry | The place-target tape centroid in `real_cam.png` is at (590.7, 456.5) px. The pinhole projection of (0.20, -0.10, 0) with fx = 914, cx = 640, cy = 360 gives (591.2, 456.6): 0.5 px |
+| Frame rate | Mean fps over an 8 s single-shot run: 53.8 dressed vs 59.3 bare. The offscreen loop is capped at 60 Hz, and the mean includes the ~0.8 s extra startup (textures + HDRI). Full 15 s video run: 54.4 fps mean, 449/449 frames |
+| Packets | 60.2-60.5 pkt/s, 8/8 links, `unknown_links: []`, identical to bare. `stats.json` now also records `dressing`, `dressing_props`, `dressing_hdri`, `dressing_missing_files` and `camera` |
+
+**Screenshot fix found on the way.** When a dressed frame took longer than the 1/30 s shot
+spacing of `just video`, two `Screenshot` entities were spawned for the same image in one frame,
+and one of them was lost (439/449 frames). Now every threshold crossed since the last frame is
+served by one capture saved to all of its paths (449/449).
+
+**Known gaps.** The HDRI is a real workshop photographed at room scale, so its far background
+has no parallax and its floor is at infinity. That is fine for a fixed webcam but visible while
+orbiting. The glTF props have no mip maps (the glTF loader does not generate them). The cube's
+1 mm edge bevel is not modelled.
+
