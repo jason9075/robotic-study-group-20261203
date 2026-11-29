@@ -1,101 +1,101 @@
-# 05-isaac：Isaac Sim 6，PhysX 管物理，RTX 管渲染
+# 05-isaac: Isaac Sim 6, PhysX for physics, RTX for rendering
 
-SO-101 做和其他 demo 一樣的 pick-and-place（`common/scene.yaml` + `common/trajectory.yaml`）。
-Isaac Sim 把兩個引擎裝在同一個程式裡：**PhysX** 決定世界怎麼動，**RTX** 決定世界長什麼樣子。
-它們共用同一個 USD stage，但 `run.py` 的主迴圈把兩邊分得很清楚：
+The SO-101 does the same pick-and-place as the other demos (`common/scene.yaml` + `common/trajectory.yaml`).
+Isaac Sim packs two engines into one program: **PhysX** decides how the world moves, and **RTX** decides what the world looks like.
+They share the same USD stage, but the main loop in `run.py` keeps the two sides clearly separated:
 
 ```text
-for 每個 2 ms：
-    robot.set_dof_position_targets(trajectory(t))   # 控制：關節位置目標
-    SimulationManager.step()                        # 物理：PhysX 走一步，不渲染
-    每 10 ms 記一行 run.csv                           # 讀回量測到的關節角與方塊位姿
-需要畫面時：
-    RenderingManager.render()                       # 渲染：RTX 畫目前狀態，不推進物理
+for every 2 ms:
+    robot.set_dof_position_targets(trajectory(t))   # control: joint position targets
+    SimulationManager.step()                        # physics: PhysX takes one step, no rendering
+    every 10 ms, write one row to run.csv           # read back measured joint angles and cube pose
+when a frame is needed:
+    RenderingManager.render()                       # rendering: RTX draws the current state, does not advance physics
 ```
 
-## 執行
+## Running
 
-需要 Isaac Sim 6.x，預設路徑是 `~/isaacsim`。裝在別處的話設定 `ISAACSIM_ROOT=/path/to/isaacsim`。
-不需要 `uv`，所有 Python 都透過 `scripts/isaac-python.sh` 用 Isaac Sim 內建的 Python 執行。
+Requires Isaac Sim 6.x; the default path is `~/isaacsim`. If it is installed elsewhere, set `ISAACSIM_ROOT=/path/to/isaacsim`.
+`uv` is not needed; all Python runs through `scripts/isaac-python.sh` using Isaac Sim's bundled Python.
 
-| 指令 | 作用 |
+| Command | What it does |
 |---|---|
-| `just run` | 開視窗、即時、無限重播（現場 demo 用）。關掉視窗就結束 |
-| `just colliders` | 同上，另外把夾爪的碰撞盒畫成藍色，用來說明「物理看到的形狀」和 STL 外觀不一樣 |
-| `just once` | 開視窗跑一次，寫出 `run.csv` 和視窗截圖 `windowed_viewport_03_carry.png` |
-| `just headless` | 不開視窗。輸出 `run.csv`、`result.json`、RTX 截圖（overview/closeup 各 7 張）、10 fps 影格和 mp4 |
-| `just verify` | `headless` 跑完後依 scene.yaml 的標準檢查 PASS/FAIL |
-| `just physics-only` | 只跑物理、完全不渲染，輸出的 CSV 和有渲染時逐位元組相同 |
-| `just compare` | 用 `tools/compare.py` 疊圖比較 01-mujoco 和本 demo |
-| `just import` | 重新把 URDF 匯入成 USD（`model/so101/`）。只有 URDF 改了才需要 |
-| `just stop` | 確認沒有殘留的 Isaac 行程 |
+| `just run` | Opens a window, real time, replays forever (for the live demo). Closing the window ends it |
+| `just colliders` | Same as above, plus draws the gripper's collision boxes in blue, to show that "the shape physics sees" differs from the STL appearance |
+| `just once` | Opens a window and runs once, writing `run.csv` and the window screenshot `windowed_viewport_03_carry.png` |
+| `just headless` | No window. Outputs `run.csv`, `result.json`, RTX screenshots (7 each for overview/closeup), 10 fps frames and an mp4 |
+| `just verify` | After `headless` finishes, checks PASS/FAIL against the criteria in scene.yaml |
+| `just physics-only` | Runs physics only, no rendering at all; the output CSV is byte-for-byte identical to the rendered run |
+| `just compare` | Uses `tools/compare.py` to overlay and compare 01-mujoco with this demo |
+| `just import` | Re-imports the URDF into USD (`model/so101/`). Only needed if the URDF changed |
+| `just stop` | Makes sure no Isaac processes are left running |
 
-輸出都在 `out/05-isaac/`（可用 `--out` 或 `$OUTPUT_DIR` 改）。
-第一次啟動 Isaac Sim 會編譯 shader，可能要 1 到 2 分鐘，之後每次啟動大約 10 秒。
+All output goes to `out/05-isaac/` (can be changed with `--out` or `$OUTPUT_DIR`).
+The first launch of Isaac Sim compiles shaders, which may take 1 to 2 minutes; after that each launch takes about 10 seconds.
 
-## 哪些是物理、哪些是渲染
+## What is physics and what is rendering
 
-| 部分 | 屬於 | 在哪裡 |
+| Part | Belongs to | Where |
 |---|---|---|
-| URDF → USD（連桿、關節、質量、慣量、外觀 mesh） | 兩邊共用的資產 | `scripts/import_urdf.py` → `model/so101/`（Isaac URDF importer，連桿 prim 名稱就是 URDF 連桿名） |
-| PhysicsScene：500 Hz（2 ms）、TGS solver、CPU PhysX、重力 -9.81 | 物理 | `run.py` `build_stage()` |
-| 關節驅動：PhysX articulation drive（位置控制 PD）、力矩上限、armature | 物理 | `run.py` `JOINT_PARAMS` |
-| 碰撞形狀：桌子（box）、方塊（box）、夾爪內側 4 個 box pad | 物理 | `run.py` `PADS_*` |
-| 摩擦 1.0、restitution 0（PhysicsMaterial） | 物理 | `run.py` `physics_material()` |
-| 燈光（Dome、Distant、Sphere）、ACES tonemap、顏色材質、相機 | 渲染 | `run.py` `build_stage()` / `main()` |
-| 桌腳、地板、綠色目標框 | 只有渲染，沒有碰撞 | `run.py` |
-| STL mesh 外觀 | 只有渲染 | 匯入的 USD（匯入器另外產生的 convex hull 碰撞體在執行時被停用） |
+| URDF → USD (links, joints, mass, inertia, visual meshes) | Asset shared by both sides | `scripts/import_urdf.py` → `model/so101/` (Isaac URDF importer; link prim names are the URDF link names) |
+| PhysicsScene: 500 Hz (2 ms), TGS solver, CPU PhysX, gravity -9.81 | Physics | `run.py` `build_stage()` |
+| Joint drives: PhysX articulation drive (position-control PD), torque limit, armature | Physics | `run.py` `JOINT_PARAMS` |
+| Collision shapes: table (box), cube (box), 4 box pads on the inside of the gripper | Physics | `run.py` `PADS_*` |
+| Friction 1.0, restitution 0 (PhysicsMaterial) | Physics | `run.py` `physics_material()` |
+| Lights (Dome, Distant, Sphere), ACES tonemap, color materials, cameras | Rendering | `run.py` `build_stage()` / `main()` |
+| Table legs, floor, green target frame | Rendering only, no collision | `run.py` |
+| STL mesh appearance | Rendering only | The imported USD (the convex hull colliders the importer also generates are disabled at runtime) |
 
-兩邊怎麼接起來：PhysX 每一步把剛體位姿寫進 **Fabric**（Omniverse 的執行期場景資料），RTX 從
-Fabric 讀位姿來畫。USD 檔本身只是初始狀態，模擬過程中不會改它。
+How the two sides connect: each step, PhysX writes rigid body poses into **Fabric** (Omniverse's runtime scene data), and RTX
+reads poses from Fabric to draw. The USD file itself is only the initial state and is not modified during simulation.
 
-## 設計選擇（以及原因）
+## Design choices (and why)
 
-- **碰撞用 box，不用 STL**：PhysX 會把每個 STL 做成 convex hull。固定夾爪和手腕是同一個列印件，
-  它的 hull 會把兩爪之間的空隙填滿，什麼都夾不起來。所以和 01-mujoco 一樣，匯入器產生的 mesh
-  碰撞體全部停用（17 個），改在 `gripper_link` 和 `moving_jaw_so101_v1_link` 上各加一個內側 pad
-  和一個指尖 box，尺寸和 01-mujoco 相同。用 `just colliders` 可以看到它們。
-- **增益和 01-mujoco 相同（SI 單位）**：kp 120 到 150 Nm/rad、力矩上限 6 Nm。夾爪力矩上限 1.2 Nm，
-  軌跡故意把夾爪命令到方塊「裡面」（-0.15 rad），讓力矩飽和後輕輕夾住。USD 的角度驅動以「度」
-  為單位，所以 `run.py` 寫入時乘上 π/180。阻尼 = MuJoCo 的 kv 加上關節被動阻尼。
-- **contact offset 2 mm、rest offset 0**：PhysX 預設的 contact offset 對 3 cm 方塊太大。
-- **PhysX → Fabric，而不是 → USD**：每 2 ms 把位姿寫回 USD 會觸發大量 USD 變更通知，
-  物理迴圈會比即時慢（15 s 的模擬要 20 s）。改走 Fabric 後只要 9 s，CSV 完全相同。
-- **強制使用 PhysX**：Isaac Sim 6 也有 Newton 物理引擎，`run.py` 用啟動參數鎖定 PhysX，
-  並在 log 印出實際使用的引擎。
+- **Box colliders, not STL**: PhysX turns each STL into a convex hull. The fixed jaw and the wrist are a single printed part,
+  and its hull fills the gap between the two jaws, so nothing can be grasped. So, as in 01-mujoco, all mesh colliders
+  generated by the importer are disabled (17 of them), and instead an inner pad and a fingertip box are added to each of
+  `gripper_link` and `moving_jaw_so101_v1_link`, with the same dimensions as 01-mujoco. You can see them with `just colliders`.
+- **Same gains as 01-mujoco (SI units)**: kp 120 to 150 Nm/rad, torque limit 6 Nm. The gripper torque limit is 1.2 Nm,
+  and the trajectory deliberately commands the gripper "into" the cube (-0.15 rad) so the torque saturates and it grips gently. USD angular drives
+  use degrees, so `run.py` multiplies by π/180 when writing them. Damping = MuJoCo's kv plus the joint's passive damping.
+- **Contact offset 2 mm, rest offset 0**: PhysX's default contact offset is too large for a 3 cm cube.
+- **PhysX → Fabric, not → USD**: writing poses back to USD every 2 ms triggers a flood of USD change notifications,
+  and the physics loop runs slower than real time (15 s of simulation takes 20 s). Going through Fabric takes only 9 s, with an identical CSV.
+- **PhysX is forced**: Isaac Sim 6 also has the Newton physics engine; `run.py` locks in PhysX via a launch argument
+  and prints the engine actually in use to the log.
 
-## 結果（2026-11-29，Isaac Sim 6.2.0-rc.14）
+## Results (2026-11-29, Isaac Sim 6.2.0-rc.14)
 
-`just verify`：PASS。方塊最後在 (0.20027, -0.09974, 0.01500) m，目標 (0.200, -0.100, 0.015)，
-xy 誤差 0.38 mm，傾斜 0.0°，yaw +0.2°，最高抬到 z = 0.0687 m。
+`just verify`: PASS. The cube ends at (0.20027, -0.09974, 0.01500) m, target (0.200, -0.100, 0.015),
+xy error 0.38 mm, tilt 0.0°, yaw +0.2°, maximum lift z = 0.0687 m.
 
-- 和 01-mujoco 比較（`out/05-isaac/compare_mujoco_vs_isaac.png`）：手臂關節角在整段軌跡最多差
-  0.0036 rad，夾住時夾爪角 0.205 rad（MuJoCo 0.19）。PhysX 夾住時方塊被往夾爪方向拖約 4 mm、
-  傾斜約 4°，抓穩後回正，放下時比 MuJoCo 高大約 1 mm 才鬆開。
-- headless 有渲染、headless 不渲染、開視窗三種跑法的 `run.csv` 逐位元組相同（`cmp`），
-  證明渲染不影響物理。
-- 效能：只跑物理 15 s 模擬約 9 s 牆鐘時間。headless 加 RTX 截圖和 151 張影格約 22 s。
-  開視窗時以即時速度跑（約 15.5 s）。GPU 記憶體大約 3.2 GB。
-- `--loop` 重播：第 2 次的 xy 誤差 0.41 mm（重設關節和方塊時沒有重新載入 stage）。
+- Compared with 01-mujoco (`out/05-isaac/compare_mujoco_vs_isaac.png`): arm joint angles differ by at most
+  0.0036 rad over the whole trajectory; gripper angle while gripping is 0.205 rad (MuJoCo 0.19). When PhysX grips, the cube is dragged about 4 mm toward the gripper
+  and tilts about 4°, then straightens once the grasp is stable; on placing, it releases about 1 mm higher than MuJoCo.
+- The `run.csv` files from the three run modes (headless with rendering, headless without rendering, windowed) are byte-for-byte identical (`cmp`),
+  showing that rendering does not affect physics.
+- Performance: physics only, 15 s of simulation takes about 9 s of wall-clock time. Headless plus RTX screenshots and 151 frames takes about 22 s.
+  Windowed runs at real-time speed (about 15.5 s). GPU memory is about 3.2 GB.
+- `--loop` replay: xy error on the 2nd run is 0.41 mm (joints and cube are reset without reloading the stage).
 
-## 檔案
+## Files
 
 ```text
 05-isaac/
   Justfile, README.md
-  run.py                    # 建 stage、跑軌跡、寫 CSV、RTX 截圖（headless 或開視窗）
-  scripts/isaac-python.sh   # 唯一的 Python 入口（ISAACSIM_ROOT，預設 ~/isaacsim）
-  scripts/import_urdf.py    # URDF → USD（Isaac URDF importer）
+  run.py                    # builds the stage, runs the trajectory, writes CSV, RTX screenshots (headless or windowed)
+  scripts/isaac-python.sh   # the single Python entry point (ISAACSIM_ROOT, default ~/isaacsim)
+  scripts/import_urdf.py    # URDF → USD (Isaac URDF importer)
   scripts/check_run.py      # run.csv PASS/FAIL
-  model/so101/              # 匯入產生的 USD（已 commit，避免現場重新匯入）
+  model/so101/              # USD produced by the import (committed, to avoid re-importing live)
 ```
 
-## 已知限制
+## Known limitations
 
-- 這台機器裝的是 Isaac Sim **6.2.0-rc.14**（release candidate），不是 6.0 正式版。用到的 API
-  （`isaacsim.core.experimental.prims`、`SimulationManager`、`RenderingManager`、URDF importer 3.11）
-  都是 6.x 的新 API，沒有用到 `omni.isaac.*`。
-- 夾爪 pad 是 box，會比斜面造型的 STL 爪面凸出 1 到 2 mm，所以夾住時畫面上方塊和爪子之間有一點空隙
-  （和 01-mujoco 一樣）。
-- 開視窗模式的畫面是用程式截圖確認的（`windowed_viewport_03_carry.png`），沒有人實際盯著視窗看過。
-- 沒有實作 `link-pose-v1` 串流，SPEC 也沒有要求 05 要做。
+- This machine has Isaac Sim **6.2.0-rc.14** (release candidate) installed, not the 6.0 GA release. The APIs used
+  (`isaacsim.core.experimental.prims`, `SimulationManager`, `RenderingManager`, URDF importer 3.11)
+  are all new 6.x APIs; nothing uses `omni.isaac.*`.
+- The gripper pads are boxes and protrude 1 to 2 mm beyond the beveled STL jaw faces, so while gripping there is a small visible gap between the cube and the jaws
+  (same as 01-mujoco).
+- The windowed-mode view was confirmed via programmatic screenshot (`windowed_viewport_03_carry.png`); nobody has actually watched the window.
+- The `link-pose-v1` stream is not implemented, and the SPEC does not require 05 to do it.

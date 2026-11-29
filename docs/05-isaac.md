@@ -9,7 +9,7 @@ Sources: `05-isaac/run.py`, `05-isaac/scripts/import_urdf.py`, `05-isaac/scripts
 `common/scene.yaml`, `common/trajectory.yaml`, `out/05-isaac/`.
 
 > Version note: the installed build is **Isaac Sim 6.2.0-rc.14** (release candidate), not 6.0 GA
-> (`out/05-isaac/result.json` `"engine"`, `05-isaac/README.md` "已知限制"). Only 6.x APIs are used
+> (`out/05-isaac/result.json` `"engine"`, `05-isaac/README.md` "Known limitations"). Only 6.x APIs are used
 > (`isaacsim.core.experimental.prims`, `SimulationManager`, `RenderingManager`); no `omni.isaac.*`.
 
 ---
@@ -230,7 +230,7 @@ the physics step counter, never to frames.
   only if the pass completes (`run.py:483,540`). Only the first pass is logged in `--loop` mode.
 - **result.json**: placement error, lift, yaw/tilt, success = xy error <= 10 mm and max z > target
   z + 2 cm (`run.py:573-599`), same rule as `scripts/check_run.py:30`.
-- **link-pose-v1**: **not implemented** (README "已知限制"; SPEC does not require it for 05). RTX is
+- **link-pose-v1**: **not implemented** (README "Known limitations"; SPEC does not require it for 05). RTX is
   the in-process renderer, so no external pose stream is needed.
 
 ## 7. How to run
