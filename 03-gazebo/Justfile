@@ -1,0 +1,88 @@
+# Demo 03 — SO-101 pick-and-place: Gazebo Harmonic (gz-sim 8), DART physics, Ogre2 rendering.
+# Run from anywhere:  just -f 03-gazebo/Justfile <recipe>   (or `cd 03-gazebo && just <recipe>`)
+#
+# Python = the system python3 that ships Gazebo's bindings (gz.transport13 / gz.msgs10 / gz.sim8),
+# plus PyYAML, NumPy, Pillow (all from Ubuntu packages). No venv needed.
+# All processes share the gz-transport partition $GZ_PARTITION (default "so101").
+
+root := parent_directory(justfile_directory())
+out := root / "out/03-gazebo"
+py := "python3"
+
+# list recipes
+default:
+    @just --list --unsorted
+
+# check that gz sim 8 and the Python bindings are present
+setup:
+    gz sim --versions
+    {{py}} -c "import gz.transport13, gz.msgs10, gz.sim8, yaml, PIL; print('gz python bindings OK')"
+    {{py}} scripts/build_world.py
+
+# regenerate models/so101/model.sdf + worlds/*.sdf from the URDF and common/scene.yaml
+build control="velocity":
+    {{py}} scripts/build_world.py --control {{control}}
+
+# GUI (live talk): gz sim window + controller playing the trajectory in a loop
+run scene="matched":
+    {{py}} scripts/controller.py --launch gui --scene {{scene}} --loop -v
+
+# GUI + stream link-pose-v1 to an external renderer (e.g. demo 04 Unreal)
+run-publish scene="matched" addr="127.0.0.1:15700":
+    {{py}} scripts/controller.py --launch gui --scene {{scene}} --loop --publish {{addr}}
+
+# headless verification: run.csv, screenshots (Ogre2 offscreen cameras), frames, mp4, result.json, PASS/FAIL
+headless scene="matched":
+    mkdir -p {{out}}
+    rm -rf {{out}}/frames
+    {{py}} scripts/controller.py --launch headless --scene {{scene}} --csv {{out}}/run.csv --shots {{out}} -v
+    -ffmpeg -loglevel error -y -framerate 10 -i {{out}}/frames/frame_%04d.png -c:v libx264 -pix_fmt yuv420p {{out}}/so101_pick_gazebo.mp4
+    {{py}} scripts/check_run.py {{out}}/run.csv --json {{out}}/result.json
+
+# alias: headless run + check
+verify: headless
+
+# no window at all: physics server streaming link-pose-v1 in a loop (the physics half of demo 04)
+serve scene="matched" addr="127.0.0.1:15700":
+    {{py}} scripts/controller.py --launch headless --scene {{scene}} --loop --publish {{addr}}
+
+# start only the world (paused, arm at home); use with `just control` / `just publish-poses`
+world scene="matched" gui="false":
+    {{py}} scripts/launch_world.py --scene {{scene}} {{ if gui == "true" { "--gui" } else { "" } }}
+
+# attach the trajectory controller to an already running world (loops)
+control:
+    {{py}} scripts/controller.py --launch none --loop -v
+
+# attach a standalone link-pose-v1 publisher to an already running world
+publish-poses addr="127.0.0.1:15700":
+    {{py}} scripts/pose_publisher.py --target {{addr}}
+
+# record link-pose-v1 packets from a headless run to out/03-gazebo/so101_pick_gazebo.jsonl
+record:
+    {{py}} scripts/controller.py --launch headless --publish 127.0.0.1:15799 & \
+      {{py}} scripts/udp_listen.py --port 15799 --seconds 24 --save {{out}}/so101_pick_gazebo.jsonl; wait
+
+# listen for link-pose-v1 packets for a few seconds (smoke test for publish)
+listen port="15700" seconds="5":
+    {{py}} scripts/udp_listen.py --port {{port}} --seconds {{seconds}}
+
+# the three scene modes, headless, logged to out/03-gazebo/variants/<scene>.csv
+scenes:
+    mkdir -p {{out}}/variants
+    for s in matched physics-only render-only; do {{py}} scripts/controller.py --launch headless --scene $s --csv {{out}}/variants/$s.csv; {{py}} scripts/check_run.py {{out}}/variants/$s.csv | tail -1; done
+
+# comparison run with plain force-PID joint control (MuJoCo gains) instead of the servo mode
+pid:
+    mkdir -p {{out}}/variants
+    -{{py}} scripts/controller.py --launch headless --control pid --csv {{out}}/variants/pid.csv
+    -{{py}} scripts/check_run.py {{out}}/variants/pid.csv
+    {{py}} scripts/build_world.py --control velocity > /dev/null
+
+# overlay this run with 01-mujoco (and any other run.csv) -> out/03-gazebo/compare.png
+compare *csvs="":
+    uv run {{root}}/tools/compare.py {{ if csvs == "" { root / "out/01-mujoco/run.csv " + out / "run.csv" } else { csvs } }} -o {{out}}/compare.png
+
+# kill any gz sim left over from this demo
+stop:
+    -pkill -INT -f "[g]z sim.*so101_pick"
