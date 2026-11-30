@@ -74,3 +74,7 @@ compare:
 # make sure no Isaac Sim / Kit process from this demo is left running
 stop:
     -pkill -f "python3 .*[0]5-isaac/run[.]py" ; sleep 1 ; pgrep -fa "python3 .*[0]5-isaac/run[.]py" || echo "no 05-isaac process running"
+
+# Live PhysX wall collision
+wall *flags: model props-usd
+    {{py}} run.py --wall --loop --out {{out}}/wall {{flags}}

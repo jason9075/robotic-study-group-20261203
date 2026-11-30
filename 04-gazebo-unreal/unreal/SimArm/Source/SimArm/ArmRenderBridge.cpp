@@ -452,6 +452,21 @@ void AArmRenderBridge::ApplyPacket(const SimArm::FLinkPosePacket& Packet)
     }
     for (const auto& Pair : Packet.Objects)
     {
+        if (SceneMode == ESimArmSceneMode::Matched && Pair.Key.StartsWith(TEXT("wall_")) &&
+            !ObjectActors.Contains(Pair.Key))
+        {
+            AActor* Cube = ObjectActors.FindRef(TEXT("cube")).Get();
+            if (Cube)
+            {
+                FActorSpawnParameters Params;
+                Params.Template = Cube;
+                if (AActor* Block = GetWorld()->SpawnActor<AActor>(Cube->GetClass(), Cube->GetActorTransform(), Params))
+                {
+                    Block->SetActorScale3D(Cube->GetActorScale3D());
+                    ObjectActors.Add(Pair.Key, Block);
+                }
+            }
+        }
         const TWeakObjectPtr<AActor>* Actor = ObjectActors.Find(Pair.Key);
         if (Actor == nullptr || !Actor->IsValid())
         {

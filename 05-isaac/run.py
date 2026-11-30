@@ -44,6 +44,7 @@ ap.add_argument("--frames", type=float, default=10.0, help="headless frame-seque
 ap.add_argument("--no-render", action="store_true", help="headless: physics only, no RTX frames at all")
 ap.add_argument("--dt", type=float, default=None, help="physics step in s (default scene.yaml: 0.002)")
 ap.add_argument("--settle", type=float, default=1.0, help="seconds to hold after the last keyframe")
+ap.add_argument("--wall", action="store_true")
 ap.add_argument("--no-cube", action="store_true", help="scene without the cube")
 ap.add_argument("--show-colliders", action="store_true", help="render the jaw collision pads (red boxes)")
 ap.add_argument("--dressing", choices=["auto", "sim2real", "bare"], default="auto",
@@ -98,7 +99,8 @@ import sim2real  # noqa: E402  (needs pxr, so after SimulationApp)
 
 TAG = "[05-isaac]"
 SCENE = yaml.safe_load(open(ROOT / "common/scene.yaml"))
-TRAJ = yaml.safe_load(open(ROOT / "common/trajectory.yaml"))
+TRAJ = yaml.safe_load(open(ROOT / "common" / ("wall.yaml" if args.wall else "trajectory.yaml")))
+BLOCKS = {} if args.no_cube else TRAJ.get("blocks", {"cube": SCENE["cube"]["start"]["p"]})
 if args.dressing == "auto":
     _droot = args.props_root or (SCENE.get("dressing") or {}).get("assets_root", "assets/props")
     args.dressing = "sim2real" if (ROOT / _droot).is_dir() else "bare"
@@ -113,6 +115,8 @@ CSV_HEADER = ("t,shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll,gri
 DRESSING = None
 SHOTS = [(0.0, "00_home"), (4.3, "01_grasp_pose"), (5.8, "02_grasped"), (8.1, "03_carry"),
          (10.9, "04_placed"), (12.0, "05_released"), (14.99, "06_end")]
+if args.wall:
+    SHOTS = [(1.0, "00_wall"), (1.9, "01_impact"), (4.0, "02_settled")]
 
 # ------------------------------------------------------------------------------------------------
 # PHYSICS PARAMETERS (PhysX articulation joint drives).
@@ -311,11 +315,11 @@ def build_stage(traj: Trajectory):
 
     # ---------------- cube (dynamic rigid body)
     cb = SCENE["cube"]
-    if not args.no_cube:
-        cube = UsdGeom.Cube.Define(stage, "/World/cube")
+    for name, position in BLOCKS.items():
+        cube = UsdGeom.Cube.Define(stage, "/World/" + name)
         cube.CreateSizeAttr(cb["size"])
         xa = UsdGeom.Xformable(cube)
-        xa.AddTranslateOp().Set(Gf.Vec3d(*cb["start"]["p"]))
+        xa.AddTranslateOp().Set(Gf.Vec3d(*position))
         xa.AddOrientOp().Set(Gf.Quatf(*map(float, cb["start"]["q"])))
         prim = cube.GetPrim()
         UsdPhysics.RigidBodyAPI.Apply(prim)
@@ -451,7 +455,8 @@ def main() -> int:
     engine = SimulationManager.get_active_physics_engine()
 
     robot = Articulation(art_root.rsplit("/Geometry", 1)[0] if "/Geometry" in art_root else art_root)
-    cube = None if args.no_cube else RigidPrim("/World/cube")
+    blocks = {name: RigidPrim("/World/" + name) for name in BLOCKS}
+    cube = blocks.get("cube")
     app_utils.play()
     simulation_app.update()
     dt_actual = SimulationManager.get_physics_dt()
@@ -521,10 +526,10 @@ def main() -> int:
         robot.set_dof_positions(q0.reshape(1, -1), dof_indices=dof_idx)
         robot.set_dof_velocities(np.zeros((1, len(JOINTS))), dof_indices=dof_idx)
         robot.set_dof_position_targets(q0.reshape(1, -1), dof_indices=dof_idx)
-        if cube is not None:
-            cube.set_world_poses(positions=[SCENE["cube"]["start"]["p"]],
+        for name, block in blocks.items():
+            block.set_world_poses(positions=[BLOCKS[name]],
                                  orientations=[SCENE["cube"]["start"]["q"]])
-            cube.set_velocities(linear_velocities=[[0, 0, 0]], angular_velocities=[[0, 0, 0]])
+            block.set_velocities(linear_velocities=[[0, 0, 0]], angular_velocities=[[0, 0, 0]])
 
     def measure():
         q = robot.get_dof_positions(dof_indices=dof_idx).numpy()[0]
@@ -591,13 +596,13 @@ def main() -> int:
                         if ahead > 0:
                             time.sleep(ahead)
                         RenderingManager.render()
-                        if first and not vp_shot and t >= 8.1:   # evidence that the window renders
+                        if first and not vp_shot and t >= (2.3 if args.wall else 8.1):   # evidence that the window renders
                             vp_shot = True
                             try:
                                 from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
                                 args.out.mkdir(parents=True, exist_ok=True)
                                 capture_viewport_to_file(get_active_viewport(),
-                                                         str(args.out / "windowed_viewport_03_carry.png"))
+                                                         str(args.out / ("wall_impact.png" if args.wall else "windowed_viewport_03_carry.png")))
                             except Exception as e:  # noqa: BLE001
                                 print(f"{TAG} viewport capture failed: {e}")
                         if not simulation_app.is_running():
@@ -613,13 +618,18 @@ def main() -> int:
                 if not aborted:
                     tmp.replace(CSV_PATH)
                     q, p, o = measure()
-                    result = report(p, o, zmax, engine, dt_actual)
+                    if args.wall:
+                        moved = [n for n, block in blocks.items() if np.linalg.norm(
+                            block.get_world_poses()[0].numpy()[0] - BLOCKS[n]) > SCENE["cube"]["size"] / 2]
+                        result = {"blocks_displaced": moved, "success": bool(moved)}
+                    else:
+                        result = report(p, o, zmax, engine, dt_actual)
                     (args.out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
                     print(f"{TAG} placement: {json.dumps(result)}")
                     print(f"{TAG} csv: {CSV_PATH}  (wall {time.perf_counter() - wall0:.1f} s)")
                 first = False
             else:
-                if not aborted:
+                if not aborted and not args.wall:
                     q, p, o = measure()
                     err = float(np.hypot(p[0] - SCENE["place_target"]["p"][0], p[1] - SCENE["place_target"]["p"][1]))
                     print(f"{TAG} pass {npass + 1}: cube xy error {err*1000:.2f} mm")
@@ -635,7 +645,7 @@ def main() -> int:
             pass
 
     if renderer is not None and args.frames > 0 and shutil.which("ffmpeg"):
-        mp4 = args.out / "so101_pick.mp4"
+        mp4 = args.out / ("so101_wall.mp4" if args.wall else "so101_pick.mp4")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(args.frames),
                         "-pattern_type", "glob", "-i", str(args.out / "frames" / "frame_*.png"),
                         "-pix_fmt", "yuv420p", "-vf", "scale=960:-2", str(mp4)], check=False)

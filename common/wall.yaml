@@ -1,0 +1,19 @@
+blocks:
+  cube: [0.18, 0, 0.015]
+  wall_1: [0.211, 0, 0.015]
+  wall_2: [0.242, 0, 0.015]
+  wall_3: [0.273, 0, 0.015]
+  wall_4: [0.18, 0, 0.045]
+  wall_5: [0.211, 0, 0.045]
+  wall_6: [0.242, 0, 0.045]
+  wall_7: [0.273, 0, 0.045]
+  wall_8: [0.18, 0, 0.075]
+  wall_9: [0.211, 0, 0.075]
+  wall_10: [0.242, 0, 0.075]
+  wall_11: [0.273, 0, 0.075]
+duration: 5
+keyframes:
+  - {"t": 0, "q": {"shoulder_pan": -0.78, "shoulder_lift": -0.0656, "elbow_flex": 0.4023, "wrist_flex": 1.2341, "wrist_roll": 0, "gripper": 0}}
+  - {"t": 1.5, "q": {"shoulder_pan": -0.78, "shoulder_lift": -0.0656, "elbow_flex": 0.4023, "wrist_flex": 1.2341, "wrist_roll": 0, "gripper": 0}}
+  - {"t": 2.1, "q": {"shoulder_pan": 0.78, "shoulder_lift": -0.0656, "elbow_flex": 0.4023, "wrist_flex": 1.2341, "wrist_roll": 0, "gripper": 0}}
+  - {"t": 5, "q": {"shoulder_pan": 0.78, "shoulder_lift": -0.0656, "elbow_flex": 0.4023, "wrist_flex": 1.2341, "wrist_roll": 0, "gripper": 0}}

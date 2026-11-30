@@ -118,3 +118,12 @@ verify: shots-replay shots-live
 
 clean:
     cargo clean
+
+# Live arm sweep through a four-column, three-course wall
+wall *args: build
+    #!/usr/bin/env bash
+    set -eu
+    uv run --project {{root}}/01-mujoco python {{root}}/01-mujoco/run.py --wall --publish 127.0.0.1:15700 --loop --no-render --csv {{out}}/wall/run.csv --out {{out}}/wall &
+    pid=$!
+    trap 'kill $pid 2>/dev/null || true' EXIT
+    {{bin}} {{args}}

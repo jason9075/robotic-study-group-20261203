@@ -451,16 +451,26 @@ fn setup(
         None => StandardMaterial { base_color: srgba(scene.cube.rgba), perceptual_roughness: 0.5, ..default() },
     };
     let cube_mesh = Mesh::from(Cuboid::new(1.0, 1.0, 1.0)).with_generated_tangents().expect("cube tangents");
-    let cube = commands
-        .spawn((
-            Mesh3d(meshes.add(cube_mesh)),
-            MeshMaterial3d(materials.add(cube_mat)),
-            Transform::from_scale(Vec3::splat(scene.cube.size)),
-            Visibility::Hidden,
-            SceneObject { name: scene.cube.name.clone(), base_size: scene.cube.size },
-        ))
-        .id();
-    commands.entity(world).add_child(cube);
+    let mesh = meshes.add(cube_mesh);
+    let material = materials.add(cube_mat);
+    #[derive(Deserialize)]
+    struct WallLayout {
+        blocks: HashMap<String, [f32; 3]>,
+    }
+    let wall: WallLayout = serde_yaml::from_str(include_str!("../../common/wall.yaml")).expect("parse wall.yaml");
+    let extra_blocks = wall.blocks.into_keys().filter(|name| name != "cube");
+    for name in std::iter::once(scene.cube.name.clone()).chain(extra_blocks) {
+        let cube = commands
+            .spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_scale(Vec3::splat(scene.cube.size)),
+                Visibility::Hidden,
+                SceneObject { name, base_size: scene.cube.size },
+            ))
+            .id();
+        commands.entity(world).add_child(cube);
+    }
 
     // --- robot: one entity per URDF link, visual meshes as children with the URDF visual origin ---
     let urdf_dir = args.urdf.parent().unwrap().to_path_buf();

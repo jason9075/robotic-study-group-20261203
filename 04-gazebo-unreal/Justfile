@@ -80,3 +80,12 @@ mujoco-shots:
 stop:
     -pkill -INT -f "[U]nrealEditor.*SimArm.uproject"
     -for p in $(pgrep -f "gz sim"); do tr '\0' '\n' </proc/$p/environ 2>/dev/null | grep -qx GZ_PARTITION=so101_04 && kill -INT $p; done; true
+# Live arm sweep through a four-column, three-course wall
+wall *args:
+    #!/usr/bin/env bash
+    set -eu
+    bash unreal/scripts/build.sh
+    uv run --project {{root}}/01-mujoco python {{root}}/01-mujoco/run.py --wall --publish 127.0.0.1:15700 --loop --no-render --csv {{out}}/wall/run.csv --out {{out}}/wall &
+    pid=$!
+    trap 'kill $pid 2>/dev/null || true' EXIT
+    bash unreal/scripts/run_renderer.sh --mode matched {{args}}

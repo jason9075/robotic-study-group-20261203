@@ -11,6 +11,7 @@ Examples
 from __future__ import annotations
 
 import argparse
+import math
 import json
 import os
 import shutil
@@ -52,14 +53,18 @@ def main() -> int:
     ap.add_argument("--loop", action="store_true", help="restart the task forever (live talk)")
     ap.add_argument("--no-cube", action="store_true", help="physics scene without the cube")
     ap.add_argument("--settle", type=float, default=1.0, help="seconds to hold after the last keyframe")
+    ap.add_argument("--wall", action="store_true")
     args = ap.parse_args()
 
     scene = load_yaml(SCENE_YAML)
+    trajectory_path = TRAJ_YAML.with_name("wall.yaml") if args.wall else TRAJ_YAML
+    if args.wall:
+        scene["blocks"] = load_yaml(trajectory_path)["blocks"]
     m, _ = build_model(scene, with_cube=not args.no_cube)
-    traj = Trajectory.load(TRAJ_YAML)
+    traj = Trajectory.load(trajectory_path)
     sim = Sim(m, traj, scene, settle=args.settle)
     size = scene["cube"]["size"]
-    packets = PacketBuilder(m, {scene["cube"]["name"]: [size, size, size]})
+    packets = PacketBuilder(m, {n: [size] * 3 for n in scene.get("blocks", ["cube"])})
     pub = UdpPublisher(parse_addr(args.publish)) if args.publish else None
     realtime = args.realtime or args.viewer or args.publish is not None
     args.out.mkdir(parents=True, exist_ok=True)
@@ -166,7 +171,12 @@ def main() -> int:
                     csv_tmp.replace(args.csv)
                     if args.record:
                         rec_tmp.replace(args.record)
-                    rep = placement_report(sim)
+                    if args.wall:
+                        moved = [n for n, p in scene["blocks"].items() if n in packets.obj_ids
+                                 and math.dist(sim.d.xpos[m.body(n).id], p) > size / 2]
+                        rep = {"blocks_displaced": moved, "success": bool(moved)}
+                    else:
+                        rep = placement_report(sim)
                     rep.update({"engine": f"mujoco {mujoco.__version__}", "timestep_s": m.opt.timestep,
                                 "csv": str(args.csv)})
                     (args.out / "result.json").write_text(json.dumps(rep, indent=2) + "\n")

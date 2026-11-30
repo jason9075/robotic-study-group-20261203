@@ -81,11 +81,11 @@ def build_spec(scene: dict, with_cube: bool = True) -> mujoco.MjSpec:
                 friction=[t["friction"], 0.005, 0.0001])
 
     c = scene["cube"]
-    if with_cube:
-        cb = wb.add_body(name=c["name"], pos=c["start"]["p"], quat=c["start"]["q"])
-        cb.add_freejoint(name=c["name"])
+    for name, position in (scene.get("blocks", {c["name"]: c["start"]["p"]}) if with_cube else {}).items():
+        cb = wb.add_body(name=name, pos=position, quat=c["start"]["q"])
+        cb.add_freejoint(name=name)
         s = c["size"] / 2
-        cb.add_geom(name=c["name"], type=mujoco.mjtGeom.mjGEOM_BOX, size=[s, s, s], mass=c["mass"],
+        cb.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=[s, s, s], mass=c["mass"],
                     rgba=c["rgba"], friction=[c["friction"], 0.02, 0.001], condim=4,
                     # restitution 0: critically damped contact (dampratio 1)
                     solref=[0.004, 1.0])

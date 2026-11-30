@@ -190,3 +190,7 @@ Project code is [MIT](LICENSE). The SO-101 description files and meshes in `asse
 the MJCF / SDF / USD / FBX derived from them remain Apache-2.0.
 The sim2real dressing assets (YCB objects, CC BY 4.0; Poly Haven models, HDRI and textures, CC0) are not in git:
 `just props` downloads them into `assets/props/`; attribution and the YCB citation are in [`assets/PROPS_ATTRIBUTION.md`](assets/PROPS_ATTRIBUTION.md).
+
+### 手臂撞方塊牆
+
+在專案根目錄分別執行 `just bevy wall`、`just unreal wall` 或 `just isaac wall`。桌上的 12 個方塊排成四列三層，手臂停留 1.5 秒後橫掃牆面，每輪結束會重置。Bevy 和 Unreal 從 MuJoCo 接收每個方塊的位置與旋轉，Isaac 則以 PhysX 模擬同一組初始位置和關節軌跡。場景定義在 `common/wall.yaml`。
