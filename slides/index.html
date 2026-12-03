@@ -129,6 +129,25 @@ canvas.sim { width: 100%; background: #F8F9FB; border: 1px solid var(--line); bo
 #notes-overlay { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: rgba(236,239,244,.97); border-top: 2px solid var(--render); box-shadow: 0 -6px 24px rgba(46,52,64,.15); padding: 16px 24px; font-size: 20px; line-height: 1.6; display: none; z-index: 20; font-family: var(--sans); white-space: pre-line; }
 #notes-overlay.show { display: block; }
 
+/* Touch navigation and the phone's notes view */
+html { overscroll-behavior-x: none; }
+#viewport, #notes-reader { touch-action: pan-y pinch-zoom; }
+#touch-nav { display: none; }
+#touch-nav button, #touch-nav a, #notes-back, #notes-follow:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 600 16px var(--sans); text-decoration: none; touch-action: manipulation; }
+#touch-nav button:disabled { opacity: .45; }
+@media (pointer: coarse) {
+  html:not(.reading-notes) #viewport { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  html:not(.reading-notes) #touch-nav { display: flex; justify-content: center; gap: 8px; position: fixed; inset: auto 0 0; background: var(--panel); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+}
+html.reading-notes, .reading-notes body { height: auto; min-height: 100%; background: var(--bg); overflow: auto; }
+.reading-notes #viewport { display: none; }
+#notes-reader { max-width: 44rem; margin: 0 auto; padding: 20px; }
+#notes-reader header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#notes-status, #notes-position { color: var(--muted); font-size: 15px; }
+#notes-position { margin: 24px 0 4px; }
+#notes-title { font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
+#notes-text { border-top: 1px solid var(--line); padding-top: 16px; font-size: 20px; line-height: 1.65; white-space: pre-line; }
+
 math { font-size: 1.15em; }
 #solver-steps .card { padding: 10px 16px; cursor: pointer; opacity: .7; }
 .sim-parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 26px; flex-shrink: 0; }
@@ -818,22 +837,77 @@ math { font-size: 1.15em; }
 </div>
 </div>
 <div id="notes-overlay"></div>
+<nav id="touch-nav" aria-label="Slide navigation">
+  <button id="touch-prev" type="button">‹ Prev</button>
+  <button id="touch-next" type="button">Next ›</button>
+  <a id="touch-notes" href="?notes" aria-label="Speaker notes">Notes</a>
+</nav>
+<main id="notes-reader" lang="zh-Hant" hidden>
+  <header>
+    <span id="notes-status" role="status">正在連線…</span>
+    <button id="notes-follow" type="button" hidden>跟隨講者</button>
+    <a id="notes-back" href="?">投影片</a>
+  </header>
+  <p id="notes-position"></p>
+  <h2 id="notes-title" lang="en"></h2>
+  <div id="notes-text"></div>
+</main>
 
 <script>
 "use strict";
 // ---------------------------------------------------------------- deck navigation
+const params = new URLSearchParams(location.search);
+const notesMode = params.has("notes");
+const presenterMode = params.has("present");
+const stateUrl = "./slide-state";
+const viewport = document.getElementById("viewport");
 const deck = document.getElementById("deck");
 const slides = Array.from(deck.querySelectorAll("section.slide"));
+const touchPrev = document.getElementById("touch-prev");
+const touchNext = document.getElementById("touch-next");
+const touchNotes = document.getElementById("touch-notes");
 let cur = 0;
 let presenter = null;
+let published = Promise.resolve();
 const startTime = Date.now();
 
 function fit() {
-  const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+  const s = Math.min(viewport.clientWidth / 1600, viewport.clientHeight / 900);
   deck.style.transform = `scale(${s})`;
 }
-window.addEventListener("resize", fit);
-fit();
+
+function slideTitle(slide) {
+  return slide.querySelector("h2, h1")?.textContent.trim() || "";
+}
+
+function slideNotes(slide) {
+  return slide.querySelector("aside.notes")?.textContent.trim().replace(/\n\s+/g, "\n") || "";
+}
+
+function onSwipe(changeSlide) {
+  let start;
+  document.addEventListener("touchstart", e => {
+    start = undefined;
+    if (e.touches.length !== 1 || e.target.closest("a, button, input, select, textarea, label, video[controls]")) return;
+    start = e.touches[0];
+  }, { passive: true });
+  document.addEventListener("touchcancel", () => { start = undefined; });
+  document.addEventListener("touchend", e => {
+    if (!start) return;
+    const end = e.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+    start = undefined;
+    if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.5)) changeSlide(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+function publishSlide(number) {
+  published = published.then(async () => {
+    const response = await fetch(stateUrl, { method: "PUT", body: String(number) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  }).catch(error => console.warn("Could not sync speaker notes", error));
+}
 
 function loadMedia(slide) {
   slide.querySelectorAll("[data-src]").forEach(el => {
@@ -868,12 +942,19 @@ function show(i) {
   document.getElementById("f-num").textContent = `${i + 1} / ${slides.length}`;
   document.getElementById("progress").style.width = `${(i + 1) / slides.length * 100}%`;
   if (location.hash !== `#${i + 1}`) history.replaceState(null, "", `#${i + 1}`);
-  const notes = s.querySelector("aside.notes");
-  document.getElementById("notes-overlay").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
+  document.getElementById("notes-overlay").textContent = slideNotes(s);
+  touchPrev.disabled = i === 0;
+  touchNext.disabled = i === slides.length - 1;
+  touchNotes.href = `?notes#${i + 1}`;
   updatePresenter();
+  if (presenterMode) publishSlide(i + 1);
 }
 
+touchPrev.addEventListener("click", () => show(cur - 1));
+touchNext.addEventListener("click", () => show(cur + 1));
+
 document.addEventListener("keydown", e => {
+  if (notesMode || (e.key === " " && e.target.closest("#touch-nav"))) return;
   if (e.target.matches("input, select, textarea")) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -914,11 +995,9 @@ function updatePresenter() {
   if (!presenter || presenter.closed) return;
   const d = presenter.document;
   const s = slides[cur];
-  const notes = s.querySelector("aside.notes");
-  const title = el => (el && (el.querySelector("h2, h1")?.textContent || "")).trim();
   d.getElementById("h").textContent = `${cur + 1} / ${slides.length} · ${s.dataset.chapter || ""}`;
-  d.getElementById("n").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
-  d.getElementById("next").textContent = slides[cur + 1] ? `Next: ${title(slides[cur + 1])}` : "End";
+  d.getElementById("n").textContent = slideNotes(s);
+  d.getElementById("next").textContent = slides[cur + 1] ? `Next: ${slideTitle(slides[cur + 1])}` : "End";
 }
 setInterval(() => {
   if (!presenter || presenter.closed) return;
@@ -926,6 +1005,67 @@ setInterval(() => {
   presenter.document.getElementById("t").textContent =
     `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }, 500);
+
+// ---------------------------------------------------------------- phone notes
+function openNotes(initial) {
+  document.documentElement.classList.add("reading-notes");
+  document.getElementById("notes-reader").hidden = false;
+  const status = document.getElementById("notes-status");
+  const followButton = document.getElementById("notes-follow");
+  let currentNumber;
+  let following = true;
+
+  function display(number) {
+    if (number === currentNumber) return;
+    currentNumber = number;
+    const slide = slides[number - 1];
+    document.getElementById("notes-position").textContent = `${number} / ${slides.length}`;
+    document.getElementById("notes-title").textContent = slideTitle(slide);
+    document.getElementById("notes-text").textContent = slideNotes(slide);
+    document.getElementById("notes-back").href = `?#${number}`;
+    window.scrollTo(0, 0);
+  }
+
+  async function follow() {
+    let message;
+    try {
+      const response = await fetch(stateUrl, { cache: "no-store" });
+      const number = Number(await response.text());
+      if (!response.ok || !Number.isInteger(number) || number < 1 || number > slides.length) {
+        throw new Error("Invalid slide state");
+      }
+      if (following) display(number);
+      message = "跟隨講者";
+    } catch {
+      message = "等待投影片連線…";
+    }
+    if (following && status.textContent !== message) status.textContent = message;
+    setTimeout(follow, 500);
+  }
+
+  onSwipe(delta => {
+    const number = currentNumber + delta;
+    if (number < 1 || number > slides.length) return;
+    following = false;
+    status.textContent = "手動閱覽";
+    followButton.hidden = false;
+    display(number);
+  });
+  function resumeFollowing() {
+    following = true;
+    status.textContent = "正在連線…";
+    followButton.hidden = true;
+  }
+
+  followButton.addEventListener("click", resumeFollowing);
+  followButton.addEventListener("pointerup", e => {
+    if (e.pointerType === "touch" && followButton.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+      resumeFollowing();
+    }
+  });
+  display(slides[initial - 1] ? initial : 1);
+  follow();
+}
 
 // ---------------------------------------------------------------- shared drawing helpers
 function arrow(ctx, x0, y0, x1, y1, color) {
@@ -1468,12 +1608,21 @@ demos.loop = (() => {
 })();
 
 // ---------------------------------------------------------------- boot
-window.addEventListener("hashchange", () => {
-  const n = parseInt(location.hash.slice(1), 10);
-  if (Number.isFinite(n) && n - 1 !== cur) show(n - 1);
-});
 const initial = parseInt((location.hash || "#1").slice(1), 10);
-show(Number.isFinite(initial) ? initial - 1 : 0);
+if (notesMode) {
+  openNotes(initial);
+} else {
+  onSwipe(delta => {
+    if (slides[cur + delta]) show(cur + delta);
+  });
+  window.addEventListener("resize", fit);
+  fit();
+  window.addEventListener("hashchange", () => {
+    const n = parseInt(location.hash.slice(1), 10);
+    if (Number.isFinite(n) && n - 1 !== cur) show(n - 1);
+  });
+  show(Number.isFinite(initial) ? initial - 1 : 0);
+}
 </script>
 </body>
 </html>

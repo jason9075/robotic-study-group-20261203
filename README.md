@@ -190,7 +190,14 @@ recordings from `out/`, so collect them first:
 
 ```bash
 just slides                      # slides/collect_media.sh, then serve on http://127.0.0.1:8123/
+just dev                         # serve slides and synced speaker notes on the LAN
 ```
+
+For a talk, open the **Presenter** URL printed by `just dev` on the computer driving the
+display. On a phone connected to the same network, open the printed **LAN notes** URL to
+follow the current slide's speaker notes. Swipe left or right to browse notes manually, and
+tap **跟隨講者** to resume syncing. Use **LAN slides** to browse the slides with the same
+gestures or the navigation buttons. Use `just dev 8124` to choose another port.
 
 Opening `slides/index.html` directly from disk also works once `slides/media/` (git-ignored) is
 filled. Keys: arrows / space / `I J K L` to navigate, `N` speaker notes (Traditional Chinese), `P` presenter
