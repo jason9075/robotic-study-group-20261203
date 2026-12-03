@@ -55,6 +55,14 @@ unreal *args:
 isaac *args:
     cd 05-isaac && just {{args}}
 
+# --- talk slides ---------------------------------------------------------------
+
+# copy demo videos from out/ into slides/media, then serve the HTML deck (P = presenter view, N = notes)
+slides port="8123":
+    -slides/collect_media.sh
+    @echo "deck: http://127.0.0.1:{{port}}/  (file://{{justfile_directory()}}/slides/index.html also works)"
+    python3 -m http.server {{port}} --bind 127.0.0.1 -d slides
+
 # --- whole project -------------------------------------------------------------
 
 # one-time environment setup for the demos that have a setup step

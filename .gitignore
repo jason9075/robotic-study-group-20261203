@@ -1,8 +1,10 @@
 .env
 .venv/
 __pycache__/
+MUJOCO_LOG.TXT
 target/
 out/
+slides/media/
 *.mp4
 # Unreal build products
 04-gazebo-unreal/unreal/**/Binaries/
