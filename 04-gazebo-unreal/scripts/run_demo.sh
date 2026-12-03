@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Demo 04 orchestration: Gazebo (03-gazebo, DART physics, no window) -> link-pose-v1 UDP -> Unreal 5.8 renderer.
 #
-#   scripts/run_demo.sh live   [matched|render-only|physics-only] [overview|closeup|real] [sim2real|bare] [hud=off]
+#   scripts/run_demo.sh live   [matched|render-only|physics-only] [overview|closeup|real|gripper] [sim2real|bare] [hud=off]
 #       gz headless + trajectory controller (loops) + pose publisher + Unreal WINDOWED (the talk).
-#   scripts/run_demo.sh verify [matched|render-only|physics-only] [overview|closeup|real] [sim2real|bare] [hud=off]
+#   scripts/run_demo.sh verify [matched|render-only|physics-only] [overview|closeup|real|gripper] [sim2real|bare] [hud=off]
 #       Unreal OFFSCREEN first (waits until it is ready), then ONE Gazebo run that logs run.csv and
 #       publishes poses; Unreal takes PNGs when the packet sim_time crosses SHOTS, then everything stops.
 #       -> out/04-gazebo-unreal/<mode>/run.csv, out/04-gazebo-unreal/<mode>_[<camera>_]tXX.XX.png
-#   scripts/run_demo.sh frames [matched|render-only|physics-only] [overview|closeup|real] [sim2real|bare] [hud=off]
+#   scripts/run_demo.sh frames [matched|render-only|physics-only] [overview|closeup|real|gripper] [sim2real|bare] [hud=off]
 #       Like verify, but SHOTS defaults to a dense sim-time grid (FPS, default 20) over the whole 15 s
 #       run and the PNGs stay in out/04-gazebo-unreal/<mode>/video_<camera>/ (no run.csv, no copies);
 #       scripts/make_video.sh turns them into an mp4. Offscreen Unreal reaches only ~6 fps while it
@@ -16,7 +16,7 @@
 #
 # Words after the action are order-free and also accept key=value: scene=<mode>, camera=<cam>,
 # dressing=sim2real|bare (render-side set dressing, default sim2real when `just assets` imported it;
-# Gazebo never sees it), hud=on|off. Camera "real" is the shared webcam viewpoint (SPEC "Dressing").
+# Gazebo never sees it), hud=on|off. Camera "real" is the shared webcam viewpoint, "gripper" the camera on the gripper (SPEC "Dressing").
 # Env: SHOT_AFTER / QUIT_AFTER (live only: wall seconds after Unreal starts ticking), PORT (default 15700 live / 15704 verify), GZ_PARTITION (default so101_04),
 #      SHOTS (default 2.6,5.7,8.2,11.8,14.9), FPS and RTF (frames only, defaults 20 and 0.2), UE_ROOT.
 set -Eeuo pipefail
@@ -33,19 +33,20 @@ for word in "$@"; do   # order-free words, so `just unreal real dressing=bare re
     scene=*) mode=${word#scene=} ;;
     matched|render-only|physics-only) mode=$word ;;
     camera=*) camera=${word#camera=} ;;
-    overview|closeup|real) camera=$word ;;
+    overview|closeup|real|gripper) camera=$word ;;
     dressing=*) dressing=${word#dressing=} ;;
     sim2real|bare) dressing=$word ;;
     hud=*) hud=${word#hud=} ;;
-    *) echo "unknown word '$word' (scene=matched|render-only|physics-only, camera=overview|closeup|real, dressing=sim2real|bare, hud=on|off)" >&2; exit 2 ;;
+    *) echo "unknown word '$word' (scene=matched|render-only|physics-only, camera=overview|closeup|real|gripper, dressing=sim2real|bare, hud=on|off)" >&2; exit 2 ;;
   esac
 done
 case "$mode" in matched|render-only|physics-only) ;; *) echo "bad scene '$mode' (matched|render-only|physics-only)" >&2; exit 2 ;; esac
-case "$camera" in overview|closeup|real) ;; *) echo "bad camera '$camera' (overview|closeup|real)" >&2; exit 2 ;; esac
+case "$camera" in overview|closeup|real|gripper) ;; *) echo "bad camera '$camera' (overview|closeup|real|gripper)" >&2; exit 2 ;; esac
 case "$dressing" in sim2real|bare) ;; *) echo "bad dressing '$dressing' (sim2real|bare)" >&2; exit 2 ;; esac
 case "$hud" in on|off) ;; *) echo "bad hud '$hud' (on|off)" >&2; exit 2 ;; esac
 look=(--dressing "$dressing")
 [[ "$hud" == off ]] && look+=(--no-hud)
+[[ "$camera" == gripper ]] && look+=(--res 640x480)   # SPEC dressing.gripper_camera resolution
 export GZ_PARTITION=${GZ_PARTITION:-so101_04}
 
 pids=()

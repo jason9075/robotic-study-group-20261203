@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Launch SimArm as a pure renderer (UnrealEditor -game on the ArmStage map).
-#   scripts/run_renderer.sh [--mode matched|render-only|physics-only] [--port 15700] [--camera overview|closeup|real]
+#   scripts/run_renderer.sh [--mode matched|render-only|physics-only] [--port 15700] [--camera overview|closeup|real|gripper]
 #                           [--dressing sim2real|bare] [--no-hud]
 #                           [--offscreen] [--shots 1,4,8] [--shot-dir DIR] [--shot-after SEC] [--quit-after SEC]
 #                           [--res 1280x720] [--dry-run]

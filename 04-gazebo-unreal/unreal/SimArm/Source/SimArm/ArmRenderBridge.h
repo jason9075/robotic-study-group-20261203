@@ -7,6 +7,7 @@
 
 class UMaterialInstanceDynamic;
 class UStaticMesh;
+class FJsonObject;
 
 /** Which side owns the cube (SPEC "The asset-correspondence demo (04)"). */
 UENUM()
@@ -35,7 +36,7 @@ enum class ESimArmDressing : uint8
  * Unreal never simulates anything here: no physics bodies, no collision.
  *
  * Launch arguments: -SceneMode=matched|render-only|physics-only  -PosePort=15700
- *   -Camera=overview|closeup|real  -Dressing=sim2real|bare  -NoOverlay  -ShotDir=DIR  -ShotSimTimes=1,4.5,...  -ShotAfter=SEC
+ *   -Camera=overview|closeup|real|gripper  -Dressing=sim2real|bare  -NoOverlay  -ShotDir=DIR  -ShotSimTimes=1,4.5,...  -ShotAfter=SEC
  *   -QuitAfter=SEC  -QuitAfterShots  -StatusFile=PATH
  */
 UCLASS()
@@ -81,6 +82,8 @@ private:
     void ApplyZeroPose();
     void ApplyDressing();
     void BindSceneObjects();
+    void SpawnGripperCamera();
+    TSharedPtr<FJsonObject> LoadSceneJson() const;
     void ApplyPacket(const SimArm::FLinkPosePacket& Packet);
     void UpdateViewTarget();
     void UpdateScreenshots(float DeltaSeconds);
