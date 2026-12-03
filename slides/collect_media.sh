@@ -76,7 +76,7 @@ still compare/compare.png                             compare_so101.jpg 1800
 still compare/husky.png                               compare_husky.jpg 1800
 copy 01-mujoco/husky/husky.mp4                husky_mujoco.mp4
 copy husky-field/renderers.mp4                husky_renderers.mp4
-copy husky-field/comparison.mp4               husky_offset.mp4
+copy husky-field/no_collider/physics/husky.mp4 husky_no_collider.mp4
 copy 04-gazebo-unreal/husky-mismatch/husky.mp4  husky_unreal_mismatch.mp4
 copy 04-gazebo-unreal/husky-aligned/husky.mp4   husky_unreal_aligned.mp4
 
