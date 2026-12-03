@@ -127,6 +127,18 @@ shots-sim2real t="8.0":
 video-real fps="30":
     just video {{fps}} real sim2real/real_cam --no-overlay --dressing sim2real
 
+# headless: one dressed frame per render-pipeline stage (slides) -> out/02-mujoco-bevy/stages/<stage>.jpg
+stages t="8.0":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for st in wireframe mesh color lighting tonemap; do
+        SHOTS={{t}} scripts/shoot.sh replay stages/_$st overview --no-overlay --dressing sim2real --stage $st
+        # 3:2 crop around the arm
+        ffmpeg -y -loglevel error -i "$(ls {{out}}/stages/_$st/shot_*.png | head -1)" \
+            -vf "crop=900:600:190:60" -q:v 3 {{out}}/stages/$st.jpg
+    done
+    echo "-> {{out}}/stages/{wireframe,mesh,color,lighting,tonemap}.jpg"
+
 # full headless verification: replay + live, both cameras (about 70 s)
 verify: shots-replay shots-live
     @echo "OK: screenshots + stats.json under {{out}}"
