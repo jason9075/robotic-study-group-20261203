@@ -54,6 +54,11 @@ copy 04-gazebo-unreal/matched_real.mp4        d03_unreal_real.mp4
 copy 02-mujoco-bevy/demo.mp4                  d05_bevy.mp4
 copy 02-mujoco-bevy/sim2real/real_cam.mp4     d05_bevy_real_cam.mp4
 
+# Chapter 3: the camera on the gripper (SPEC dressing.gripper_camera), next to each webcam video above
+copy 04-gazebo-unreal/matched_gripper.mp4     d03_unreal_gripper.mp4
+copy 05-isaac/sim2real_gripper/so101_pick.mp4 d04_isaac_gripper.mp4
+copy 02-mujoco-bevy/sim2real/gripper_cam.mp4  d05_bevy_gripper.mp4
+
 # Chapter 6: block wall (contact-rich) in three renderers
 copy 02-mujoco-bevy/wall/wall.mp4             wall_bevy.mp4
 copy 04-gazebo-unreal/wall/unreal-wall.mp4    wall_unreal.mp4

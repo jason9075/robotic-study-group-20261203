@@ -143,6 +143,10 @@ math { font-size: 1.15em; }
 .vzoom .media:first-child { transform-origin: 0 50%; } .vzoom .media:last-child { transform-origin: 100% 50%; }
 .vzoom .media:hover { transform: scale(2.2); z-index: 10; box-shadow: 0 18px 48px rgba(46,52,64,.35); }
 .vzoom .media:hover .cap { font-size: 8px; }
+/* webcam (16:9) + gripper camera (4:3) at one height: flex-grow in proportion to the aspect ratios */
+.camviews { display: flex; gap: 20px; align-items: center; justify-content: center; min-height: 0; }
+.camviews .media.web { flex: 16 1 0; aspect-ratio: 16 / 9; }
+.camviews .media.grip { flex: 12 1 0; aspect-ratio: 4 / 3; }
 .stages figcaption { font-size: 18px; font-weight: 600; margin-top: 6px; text-align: center; }
 .stages figcaption small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-top: 1px; }
 .pipe > div b i { font-style: normal; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--bg); background: var(--render); border-radius: 999px; padding: 0 6px; margin-left: 5px; vertical-align: 2px; }
@@ -542,33 +546,32 @@ math { font-size: 1.15em; }
   <div class="kicker">03 · <span class="c-physics">DART</span> → UDP → <span class="c-render">Unreal Engine 5.8</span></div>
   <h2>Gazebo + Unreal — hybrid rendering</h2>
   <div class="body col">
-    <div class="row grow">
-      <div class="media" style="flex:1.25"><video data-src="media/d03_unreal_matched.mp4" muted loop playsinline controls></video><div class="cap">scene = matched</div></div>
-      <div class="col">
-        <div class="card"><h3>Pipeline</h3><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws. Unit and axis conversion happen at the renderer boundary.</p></div>
-        <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.3 mm</span></p></div>
-      </div>
+    <div class="camviews grow">
+      <div class="media web"><video data-src="media/d03_unreal_real.mp4" muted loop playsinline></video><div class="cap">webcam · 1280×720</div></div>
+      <div class="media grip"><video data-src="media/d03_unreal_gripper.mp4" muted loop playsinline></video><div class="cap">gripper camera · 640×480</div></div>
     </div>
-    <div class="media" style="height:250px; flex:none"><video data-src="media/d03_unreal_modes.mp4" muted loop playsinline controls></video><div class="cap">matched · render-only (visible, not touchable) · physics-only (touchable, not visible)</div></div>
+    <div class="card" style="flex:none"><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws, and its gripper camera rides on <span class="mono">gripper_link</span>. Unit and axis conversion happen at the renderer boundary. Cube final xy error <span class="mono">0.3 mm</span>.</p></div>
   </div>
   <aside class="notes">
     物理是 Gazebo 的 DART，畫面交給 Unreal。Gazebo 以 UDP 送出每個 link 的 pose（link-pose-v1），Unreal 只負責畫。座標與單位在 Unreal 邊界轉換（公尺 → 公分、右手 → 左手）。
-    下方三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有，看得到、夾不起來；physics-only 只有 Gazebo 有，夾得起來、看不到。這就是 asset correspondence 問題。
+    左：webcam 視角；右：夾爪相機，掛在 gripper_link 上，跟著 link pose 移動。URDF 沒有相機座，位置是手動擺的（common/scene.yaml dressing.gripper_camera）。
+    Unreal 的 near clip 是全域設定（預設 10 cm），夾爪相機需要改成 1 cm，否則夾爪和方塊會被切掉。
   </aside>
 </section>
 
 <section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
   <div class="kicker">03 · <span class="c-physics">PhysX (TGS)</span> + <span class="c-render">Omniverse RTX</span></div>
   <h2>Isaac Sim — integrated platform</h2>
-  <div class="body row">
-    <div class="media" style="flex:1.6"><video data-src="media/d04_isaac.mp4" muted loop playsinline controls></video><div class="cap">out/05-isaac/so101_pick.mp4</div></div>
-    <div class="col">
-      <div class="media grow"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline controls></video><div class="cap">sim2real dressing, webcam view</div></div>
-      <div class="card"><p class="small" style="margin:0">PhysX and RTX share one USD stage. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
+  <div class="body col">
+    <div class="camviews grow">
+      <div class="media web"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline></video><div class="cap">webcam · 1280×720</div></div>
+      <div class="media grip"><video data-src="media/d04_isaac_gripper.mp4" muted loop playsinline></video><div class="cap">gripper camera · 640×480</div></div>
     </div>
+    <div class="card" style="flex:none"><p class="small" style="margin:0">PhysX and RTX share one USD stage; the gripper camera is a USD camera prim under the <span class="mono">gripper_link</span> rigid body. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
   </div>
   <aside class="notes">
     Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，整合式架構的代表。不需自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
+    左：webcam 視角；右：夾爪相機，是 gripper_link 底下的一個 USD camera prim，剛體動它就跟著動。
     現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
   </aside>
 </section>
@@ -576,15 +579,16 @@ math { font-size: 1.15em; }
 <section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
   <div class="kicker">03 · <span class="c-physics">MuJoCo</span> → UDP → <span class="c-render">Bevy 0.20.1 (wgpu)</span></div>
   <h2>MuJoCo + Bevy — renderer replacement</h2>
-  <div class="body row">
-    <div class="media" style="flex:1.6"><video data-src="media/d05_bevy.mp4" muted loop playsinline controls></video><div class="cap">out/02-mujoco-bevy/demo.mp4</div></div>
-    <div class="col">
-      <div class="media grow"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">same physics: MuJoCo Native</div></div>
-      <div class="card"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses. Rust → wgpu → Vulkan.</p></div>
+  <div class="body col">
+    <div class="camviews grow">
+      <div class="media web"><video data-src="media/d05_bevy_real_cam.mp4" muted loop playsinline></video><div class="cap">webcam · 1280×720</div></div>
+      <div class="media grip"><video data-src="media/d05_bevy_gripper.mp4" muted loop playsinline></video><div class="cap">gripper camera · 640×480</div></div>
     </div>
+    <div class="card" style="flex:none"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses, and the gripper camera follows the <span class="mono">gripper_link</span> pose. Rust → wgpu → Vulkan.</p></div>
   </div>
   <aside class="notes">
-    物理與 MuJoCo Native 相同（右上重播其錄影），只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    物理與 MuJoCo Native 相同，只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    左：webcam 視角；右：夾爪相機，每幀用 gripper_link 的 pose 乘上固定的安裝位姿。
     路線：Rust → wgpu → Vulkan，也是自建模擬器最後採用的方向。
   </aside>
 </section>
