@@ -108,7 +108,7 @@ canvas.sim { width: 100%; background: #F8F9FB; border: 1px solid var(--line); bo
 #deck.overview .slide { display: none; }
 
 /* notes overlay */
-#notes-overlay { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: rgba(236,239,244,.97); border-top: 2px solid var(--render); box-shadow: 0 -6px 24px rgba(46,52,64,.15); padding: 16px 24px; font-size: 20px; line-height: 1.6; display: none; z-index: 20; font-family: var(--sans); }
+#notes-overlay { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: rgba(236,239,244,.97); border-top: 2px solid var(--render); box-shadow: 0 -6px 24px rgba(46,52,64,.15); padding: 16px 24px; font-size: 20px; line-height: 1.6; display: none; z-index: 20; font-family: var(--sans); white-space: pre-line; }
 #notes-overlay.show { display: block; }
 
 math { font-size: 1.15em; }
@@ -134,7 +134,7 @@ math { font-size: 1.15em; }
 <section class="slide title-slide" data-chapter="">
   <div class="kicker">Study Group · 2026-12-03</div>
   <h1>Robotics Simulation:<br>Fundamentals, Architecture &amp; Engineering</h1>
-  <div class="sub">From Physics Engines to Simulation-Ready Assets</div>
+  <div class="sub">From Physics Engines to Hybrid Simulation</div>
   <div class="legend">
     <span class="c-physics">Physics</span>
     <span class="c-render">Rendering</span>
@@ -143,15 +143,15 @@ math { font-size: 1.15em; }
   </div>
   <p class="small" style="margin-top:56px">Common subject: SO-101 robotic arm · Focus: Simulation Engineering, not Robot Learning</p>
   <aside class="notes">
-    開場。今天的主題是 Simulation Engineering，不是 RL 教學。整場用 SO-101 機械手臂當共同案例。
-    投影片的顏色是固定的：橘色代表物理、藍色代表渲染、綠色代表模擬狀態、紫色代表感測器資料，之後的架構圖都照這個配色。
+    主題：Simulation Engineering，不是 RL 教學。共同案例：SO-101 機械手臂。
+    配色：橘＝物理、藍＝渲染、綠＝模擬狀態、紫＝感測器資料。
   </aside>
 </section>
 
 <!-- ================================================================ ROADMAP -->
 <section class="slide" data-chapter="Roadmap">
   <div class="kicker">Roadmap</div>
-  <h2>Fundamentals → Architecture → Demos → Engineering → Assets</h2>
+  <h2>Fundamentals → Architecture → Demos → Engineering</h2>
   <div class="body">
     <table>
       <tr><th style="width:80px">#</th><th>Chapter</th></tr>
@@ -161,13 +161,13 @@ math { font-size: 1.15em; }
       <tr><td class="mono">04</td><td>Simulation Loop &amp; Physics Accuracy</td></tr>
       <tr class="hl"><td class="mono">05</td><td>Simulation Platforms &amp; Live Demos</td></tr>
       <tr><td class="mono">06</td><td>Engineering Challenges in Hybrid Simulation</td></tr>
-      <tr><td class="mono">07</td><td>From Real Objects to Simulation-Ready Assets</td></tr>
-      <tr><td class="mono">08</td><td>Conclusion &amp; Discussion</td></tr>
+      <tr><td class="mono">07</td><td>Conclusion &amp; Discussion</td></tr>
     </table>
   </div>
   <aside class="notes">
-    前半段（1–4 章）建立理論基礎；第 5 章用五組 SO-101 Demo 驗證「物理與渲染可以拆開、組合、替換」；
-    第 6 章回到我自己開發模擬器踩過的坑；第 7 章是把真實湯匙變成模擬資產的案例。
+    1–4 章：理論基礎；第 2 章結尾有兩個原生平台 Demo（MuJoCo、Gazebo）。
+    第 5 章：其餘 Demo，驗證物理與渲染可以拆開、組合、替換。
+    第 6 章：自建模擬器踩過的坑。第 7 章：總結與討論。
   </aside>
 </section>
 
@@ -193,9 +193,11 @@ math { font-size: 1.15em; }
     <p class="small" style="margin:0">Animation replays a fixed path. A simulator <b>reacts</b>: if the gripper misses the cube, the cube stays on the table.</p>
   </div>
   <aside class="notes">
-    一句話：模擬器是一個「照物理規則運作的虛擬世界」，讓機器人程式可以像在真實世界一樣跑。
-    先給它模型（機器人與環境長什麼樣、多重、關節在哪），接著四個元件形成迴圈：物理引擎算下一步、世界狀態記錄現在、渲染與感測器把狀態變成畫面與相機資料、控制器讀感測器並下馬達指令，再回到物理引擎。
-    和動畫的差別：動畫是預先決定好的軌跡；模擬器是根據力與碰撞「算」出來，夾爪沒夾到，方塊就不會動。今天的重點是第 1 和第 3 個元件可以拆開、替換。
+    模擬器＝照物理規則運作的虛擬世界，機器人程式在裡面像在真實世界一樣跑。
+    輸入：模型（形狀、質量、關節、馬達、相機）。
+    迴圈：物理引擎算下一步 → 世界狀態 → 渲染與感測器 → 控制器下指令 → 回到物理引擎。
+    和動畫的差別：動畫是固定軌跡；模擬是算出來的，夾爪沒夾到，方塊就不會動。
+    重點：物理引擎和渲染可以拆開、替換。
   </aside>
 </section>
 
@@ -214,8 +216,9 @@ math { font-size: 1.15em; }
     <p class="small">A <b>platform</b> bundles engines, asset formats, tooling and APIs. An <b>engine</b> solves one problem. A <b>graphics API</b> talks to the GPU. Today we swap the middle column independently.</p>
   </div>
   <aside class="notes">
-    先把名詞分清楚：Isaac Sim、Gazebo 是「平台」，PhysX、DART 是「物理引擎」，RTX、Ogre2 是「渲染引擎」，Vulkan、OpenGL 是「Graphics API」。
-    Gazebo 的物理與渲染本身就是 plugin 架構，這也是第 5 章能抽換 renderer 的基礎。Bevy、Unreal 是遊戲引擎，在今天的 Demo 裡只用它們的 renderer。
+    平台：Isaac Sim、Gazebo。物理引擎：PhysX、DART。渲染引擎：RTX、Ogre2。Graphics API：Vulkan、OpenGL。
+    Gazebo 的物理與渲染本身是 plugin 架構，可以抽換 renderer。
+    Bevy、Unreal 是遊戲引擎，Demo 裡只用它們的 renderer。
   </aside>
 </section>
 
@@ -242,14 +245,14 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    物理定律是連續的 ODE：dx/dt = v，dv/dt = F/m。電腦只能一步一步算，這裡用 semi-implicit Euler。
-    左右兩邊初始條件、重力、質量、碰撞處理完全一樣，唯一不同是 Δt：左邊 1 ms、右邊 100 ms。兩邊都以 60 FPS 渲染，與物理頻率無關。
-    看三件事：(1) 右邊的軌跡點很稀疏；(2) 碰撞只在取樣點檢查，所以球會穿進地面才反彈；(3) 下方能量曲線，彈性碰撞本應守恆，右邊卻明顯漂移。這些誤差都不是故意加的，是離散化本身造成的。
-    可以現場調 Δt、單步執行。
-    【複習：兩個守恆】動量 p = mv，只要沒有外力，碰撞前後總動量一定守恆，不管彈不彈性。動能 ½mv² 只有在完全彈性（e = 1）時才守恆。恢復係數 e = 分離速度 / 接近速度：e = 1 完全彈性、0 &lt; e &lt; 1 部分彈性、e = 0 完全非彈性（黏在一起）。
-    【這頁看能量，不看動量】球撞的是地面，地面（整個地球）施加外力，所以球自己的動量會反轉，不守恆；地球質量太大，它吸收的動量幾乎不造成速度變化，也幾乎拿不走能量。因此這頁拿「總能量（動能 + 位能）」當檢查指標。動量守恆會在下一頁兩個方塊對撞時用到。
-    【為什麼選 e = 1】現實中不存在完全彈性：材料內部摩擦（遲滯）生熱、永久變形、振動與聲音、地面本身變形、表面摩擦帶走能量，實際 e 都小於 1（彈力球約 0.85–0.9、籃球約 0.75–0.85、黏土約 0，而且撞擊越快 e 通常越低）。正因為不可能，選 e = 1 時理論能量完全不變，畫面上出現的任何能量變化就只能是 Δt 造成的數值誤差，不會和真實的物理損耗混在一起。
-    【延伸】MuJoCo 等引擎通常不直接用 e，而是把接觸當成帶阻尼的軟彈簧（solref / solimp），反彈量取決於剛度、阻尼和 Δt，這也是不同引擎彈跳結果不同的原因之一。
+    物理定律是連續 ODE：dx/dt = v、dv/dt = F/m；電腦只能離散地一步步算，這裡用 semi-implicit Euler。
+    左右只差 Δt（1 ms vs. 100 ms），渲染都是 60 FPS，與物理頻率無關。
+    看三件事：軌跡點稀疏；碰撞只在取樣點檢查，球會穿進地面才反彈；彈性碰撞的總能量應守恆，右邊卻漂移。誤差都來自離散化。
+    可現場調 Δt、單步執行。
+    【HUD】KE 動能 ½mv²；PE 位能 mgy；E/E0 = 目前總能量 ÷ 初始總能量，理論上恆為 1。
+    【看能量不看動量】地面施加外力，球的動量會反轉；地球質量極大，幾乎不帶走能量，所以總能量是好的檢查指標。
+    【為什麼 e = 1】現實中 e &lt; 1（彈力球約 0.85–0.9、籃球約 0.75–0.85、黏土約 0）。選 e = 1 讓理論能量不變，畫面上的能量變化只可能是 Δt 的數值誤差。
+    【延伸】MuJoCo 等引擎不直接用 e，而是把接觸當成帶阻尼的軟彈簧（solref / solimp），反彈量取決於剛度、阻尼和 Δt。
   </aside>
 </section>
 
@@ -278,17 +281,14 @@ math { font-size: 1.15em; }
     <div class="col" id="solver-steps" style="flex:1; gap:8px"></div>
   </div>
   <aside class="notes">
-    這頁不看公式，只看「一個 physics step 裡到底做了哪幾件事」。用最簡單的情境：兩個方塊在一條線上對撞，沒有摩擦、沒有旋轉。
-    一步一步按 Next step：
-    (1) 現在狀態：位置與速度。(2) 預測：先假裝沒有東西擋住，算出下一刻的位置（虛線框）——會發現兩個方塊重疊了，這在現實中不可能。
-    (3) 碰撞偵測：找出它們在這一步的哪個時刻剛好碰到，標出接觸點。(4) 約束：寫下規則——不能互相穿透，碰到後依照彈性分開。
-    (5) 求解：找出一個推力，剛好滿足規則，改寫兩者的速度。(6) 積分：用新的速度把時間推進到這一步的結尾，成為下一步的起點。
-    可以切換：黏土（不反彈）、B 比較重（A 被彈回、B 停住），讓大家先猜結果再按。
-    【用動量守恆驗算】A 質量 1、速度 +2；B 速度 −2。兩個方塊之間只有彼此的推力（內力），所以總動量 mA·vA + mB·vB 碰撞前後不變；e 決定的是分離速度 = e × 接近速度（這裡接近速度是 4 m/s）。
-    同重、e = 1：總動量 0 → 兩者交換速度（A −2、B +2），動能也守恆。同重、黏土 e = 0：黏在一起，共同速度 = 0 / 2 = 0，兩個都停下，動能全部損失，但動量仍是 0。
-    B 重 3 倍、e = 1：總動量 1·2 + 3·(−2) = −4 → A 變 −4（被彈回）、B 變 0（停住）；驗算 1·(−4) + 3·0 = −4 ✓。B 重 3 倍、黏土：共同速度 = −4 / 4 = −1，一起往左走。
-    重點：不管 e 是多少，動量都守恆；e 只決定動能損失多少。solver 算出的推力 j 對 A、B 大小相等、方向相反（牛頓第三定律），所以動量自動守恆。
-    真實的機械手臂是同一套流程，只是物體變成多個連桿、規則多了關節與摩擦，每秒要跑幾百到上千次。各家引擎差異最大的是 3–5 步。[R1][R2]
+    一個 physics step 的六個步驟。情境：兩個方塊一維對撞，無摩擦、無旋轉。
+    (1) 狀態：位置與速度。(2) 預測：忽略碰撞算下一刻位置，兩個方塊重疊。(3) 碰撞偵測：找出接觸時刻與接觸點。
+    (4) 約束：不能穿透，依彈性分開。(5) 求解：找出滿足約束的推力，改寫速度。(6) 積分：用新速度推進到這一步結尾。
+    可切換黏土（不反彈）、B 較重，先讓大家猜結果。
+    【動量驗算】A：質量 1、速度 +2；B：速度 −2。推力 j 對 A、B 大小相等方向相反，總動量不變；e 只決定分離速度 = e × 接近速度（4 m/s）。
+    同重 e = 1：交換速度（A −2、B +2）。同重黏土：都停下，動能全損，動量仍為 0。
+    B 重 3 倍 e = 1：A −4、B 0（1·(−4) + 3·0 = −4 ✓）。B 重 3 倍黏土：共同速度 −1。
+    真實機械手臂是同一套流程：物體變成多個連桿，約束多了關節與摩擦，每秒跑數百到上千次。各引擎差最多的是 3–5 步。[R1][R2]
   </aside>
 </section>
 
@@ -310,11 +310,12 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    上一頁看的是 solver 正常時一步做了什麼；這頁看 solver 出問題時長什麼樣子。兩段都是真的 MuJoCo 物理，用 Bevy 渲染，參數在 common/failures.yaml。
-    左邊 Articulation Explosion：同一個 SO-101 夾取任務，只改了一件事——致動器的阻尼 kv 調得太硬，又用顯式 Euler、Δt = 5 ms。前幾秒看起來完全正常，因為只有在某些姿勢下連桿慣量變小，才超過穩定界線；一旦超過，每一步誤差都被放大，關節開始亂甩，方塊被甩飛，最後 MuJoCo 偵測到加速度變成 NaN / 無限大。影片最後停住的畫面就是爆掉前最後一個有限的狀態。
-    MuJoCo 用廣義座標（關節角），所以連桿不會「散開」，爆炸看起來是關節瘋狂旋轉；PhysX 這類用 maximal coordinates 的引擎，爆炸時常看到連桿直接飛散。修法：預設的 implicitfast 積分器會隱式處理阻尼，同一組參數就穩定；或把 Δt 調小、kv 調小、加 force limit。
-    右邊 Ragdoll Jitter：兩個一模一樣的小布偶。藍色是正常設定：同一個布偶的零件之間不互相碰撞。橘色是三個常見錯誤疊在一起：零件的碰撞盒在靜止時就互相重疊、關節限制太緊讓它們分不開、接觸很硬，再加上 solver 每步只跑 4 次迭代。碰撞要把零件推開、關節限制要把零件拉回來，兩邊每一步都解不到一致，所以答案每一步都在跳——布偶一直抖，還會自己在桌上爬。
-    修法：關掉同一個布偶內部的自碰撞（或讓碰撞形狀不要重疊）、放寬關節限制、提高 solver 迭代次數。藍色布偶在同一個 solver 設定下就是靜止的，證明問題在模型，不在 solver 本身。
+    兩段都是 MuJoCo 物理 + Bevy 渲染，參數在 common/failures.yaml。
+    【Articulation Explosion】只改一件事：致動器阻尼 kv 太硬，配上顯式 Euler、Δt = 5 ms。只有某些姿勢下連桿慣量變小才越過穩定界線，所以前幾秒正常；越過後誤差每步放大，關節亂甩、方塊被甩飛，直到加速度變成 NaN。影片最後停在爆掉前最後一個有限狀態。
+    MuJoCo 用關節角描述，連桿不會散開，爆炸表現為關節狂轉；PhysX 這類 maximal coordinates 引擎常見連桿飛散。
+    修法：implicitfast 積分器（隱式處理阻尼）、縮小 Δt 或 kv、加 force limit。
+    【Ragdoll Jitter】藍色正常：同一布偶的零件互不碰撞。橘色疊了三個錯：零件碰撞盒靜止時就重疊、關節限制太緊、接觸太硬，加上 solver 每步只有 4 次迭代。碰撞要推開、關節限制要拉回，每步都解不到一致，布偶一直抖還會爬。
+    修法：關掉布偶內部自碰撞（或讓碰撞形狀不重疊）、放寬關節限制、提高 solver 迭代次數。藍色在同一 solver 設定下靜止，問題在模型。
   </aside>
 </section>
 
@@ -323,24 +324,27 @@ math { font-size: 1.15em; }
   <h2>Well-known physics engines</h2>
   <div class="body col" style="gap:16px">
     <table style="font-size:21px">
-      <tr><th>Engine</th><th>Maintainer · License</th><th>How it solves contact</th><th>GPU</th><th>Best known for</th></tr>
-      <tr><td><b>MuJoCo</b></td><td class="c-muted">Google DeepMind · Apache-2.0</td><td>Soft contact via convex optimization</td><td>MJX, MuJoCo Warp</td><td>RL &amp; control research</td></tr>
-      <tr><td><b>PhysX 5</b></td><td class="c-muted">NVIDIA · BSD-3</td><td>Iterative impulse solver (PGS / TGS)</td><td>CUDA</td><td>Isaac Sim / Isaac Lab, Unity</td></tr>
-      <tr><td><b>DART</b></td><td class="c-muted">Open-source community · BSD-2</td><td>LCP solver (Dantzig / PGS)</td><td class="c-muted">CPU</td><td>Gazebo default, legged robots</td></tr>
-      <tr><td><b>Bullet</b></td><td class="c-muted">Erwin Coumans · zlib</td><td>Sequential impulse (PGS)</td><td class="c-muted">CPU</td><td>PyBullet, early sim-to-real RL</td></tr>
-      <tr><td><b>ODE</b></td><td class="c-muted">Russell Smith · BSD / LGPL</td><td>LCP solver (Dantzig / QuickStep)</td><td class="c-muted">CPU</td><td>Gazebo Classic, legacy projects</td></tr>
-      <tr><td><b>Drake</b></td><td class="c-muted">Toyota Research Institute · BSD-3</td><td>Hydroelastic contact, convex solver</td><td class="c-muted">CPU</td><td>Model-based manipulation</td></tr>
-      <tr><td><b>Newton</b></td><td class="c-muted">NVIDIA, DeepMind, Disney · Apache-2.0</td><td>Pluggable: MuJoCo Warp, XPBD, Featherstone…</td><td>Warp (CUDA)</td><td>Next-gen GPU robot learning</td></tr>
+      <tr><th>Engine</th><th>Since</th><th>Maintainer · License</th><th>Compute Backend</th><th>Best known for</th></tr>
+      <tr><td style="white-space:nowrap"><b>PhysX 2–4</b></td><td class="mono">2004<br><span class="tiny" style="white-space:nowrap">Ageia era</span></td><td class="c-muted">Ageia → NVIDIA · free SDK; v4 <span style="white-space:nowrap">BSD-3</span></td><td>CPU · CUDA <span class="c-muted">(GPU rigid bodies from v3.4)</span></td><td>Mirror's Edge, Borderlands 2, PUBG</td></tr>
+      <tr><td><b>Bullet</b></td><td class="mono">~2005</td><td class="c-muted">Erwin Coumans · zlib</td><td class="c-muted">CPU</td><td>Games &amp; film VFX, Blender; PyBullet for early sim-to-real RL</td></tr>
+      <tr><td><b>Drake</b></td><td class="mono">2005</td><td class="c-muted">Toyota Research Institute · <span style="white-space:nowrap">BSD-3</span></td><td class="c-muted">CPU</td><td>Model-based manipulation</td></tr>
+      <tr><td><b>DART</b></td><td class="mono">~2011</td><td class="c-muted">Open-source community · <span style="white-space:nowrap">BSD-2</span></td><td class="c-muted">CPU</td><td>Gazebo Sim default, legged robots</td></tr>
+      <tr><td><b>MuJoCo</b></td><td class="mono">2012</td><td class="c-muted">Google DeepMind · <span style="white-space:nowrap">Apache-2.0</span></td><td>CPU · GPU via MJX, MuJoCo Warp</td><td>RL &amp; control research</td></tr>
+      <tr><td><b>PhysX 5</b></td><td class="mono">2019<br><span class="tiny" style="white-space:nowrap">open 2022</span></td><td class="c-muted">NVIDIA · <span style="white-space:nowrap">BSD-3</span></td><td>CPU · CUDA</td><td>Isaac Sim / Isaac Lab, Omniverse, digital twins</td></tr>
+      <tr><td style="white-space:nowrap"><b>Genesis World</b></td><td class="mono">2024</td><td class="c-muted">Genesis AI / Community · <span style="white-space:nowrap">Apache-2.0</span></td><td>CPU · GPU</td><td>Embodied AI, multiphysics, parallel robot learning</td></tr>
+      <tr><td><b>Newton</b></td><td class="mono">2025</td><td class="c-muted">NVIDIA, DeepMind, Disney · <span style="white-space:nowrap">Apache-2.0</span></td><td>GPU (Warp / CUDA)</td><td>Next-gen GPU robot learning</td></tr>
     </table>
-    <p class="small" style="margin:0">They all run the same step loop from the previous slide. The differences are in steps 3–5: how contact is modeled and solved, and whether it runs thousands of worlds in parallel on a GPU.</p>
   </div>
   <aside class="notes">
-    上一頁看完一個 physics step 的流程，這頁看業界常見的物理引擎。它們都跑同一套 step 流程，差別主要在「碰撞怎麼建模、怎麼解」，以及能不能在 GPU 上平行跑上千個世界。
-    MuJoCo：DeepMind 維護，用凸最佳化解軟接觸，RL 與控制研究的主流；MJX / MuJoCo Warp 可以上 GPU。
-    PhysX：NVIDIA，Isaac Sim / Isaac Lab 的核心，也是 Unity 的物理引擎，GPU 大量平行是強項。
-    DART：Gazebo（新版）預設引擎，偏學術、常用在腿式機器人。Bullet：PyBullet 早期 sim-to-real RL 很常見。ODE：Gazebo Classic 預設，現在多半是舊專案。
-    Drake：TRI 開發，hydroelastic 接觸模型，重視物理正確性，適合 model-based 操作。Newton：NVIDIA、DeepMind、Disney 合作的新開源 GPU 引擎，可以抽換多種 solver。
-    MuJoCo、DART（透過 Gazebo）、PhysX（透過 Isaac Sim）是今天 Demo 會用到的三個。
+    【PhysX 2–4】遊戲時代。前身是瑞士 NovodeX（約 2002），2004 年 Ageia 收購改名 PhysX（表上的 2004 是 Ageia 時期的起點），2008 年 NVIDIA 收購。長年是 Unity 與 Unreal Engine 4 的物理引擎（UE5 改用自家 Chaos），大量遊戲採用。3.4（2017）起剛體可整個在 GPU 上跑；PhysX 4（2018）以 BSD-3 開源，並加強機器人手臂的支援。取捨是速度與穩定優先於精確。
+    【Bullet】Erwin Coumans 的開源遊戲物理引擎，zlib 授權，用於遊戲、電影特效、Blender。PyBullet（2016–）帶動早期 sim-to-real RL（如四足行走）。近年開發放緩，RL 社群多轉向 MuJoCo、Isaac。
+    【Drake】2005 年起由 MIT Russ Tedrake 團隊開發，現由 Toyota Research Institute 支援。不只是物理引擎，而是完整的 model-based 工具箱：建模、最佳化、規劃、控制。接觸模型把接觸當成一塊面而非幾個點，夾取、手中滑動的力更真實。正確性優先於速度，適合 manipulation 研究。
+    【DART】Dynamic Animation and Robotics Toolkit，Georgia Tech 出身的學術引擎。用關節角描述機器人，並開放各種動力學量給控制器使用，適合人形與腿式機器人研究。Gazebo Sim（新版 Gazebo）的預設引擎，Gazebo Demo 使用；Gazebo Classic 預設是 ODE。
+    【MuJoCo】Emo Todorov 2012 年開發；2021 年 DeepMind 收購，2022 年開源。用關節角描述機器人，關節不會斷開；接觸是「軟」的，穩定、快、結果平滑，是 RL 與控制研究主流。GPU 版本：MJX、MuJoCo Warp。代價：允許些微穿透，接觸參數要懂才調得好。
+    【PhysX 5】2019 年首次公布，2022 年 11 月正式開源。發展重心從遊戲轉向 Robotics、Omniverse、Digital Twin 與工業模擬。整個模擬可放在 GPU 上跑，Isaac Lab 一張卡上千個環境；也能模擬軟體、布料、流體。Isaac Sim Demo 使用。
+    【Genesis World】2024 年 12 月開源的 Python 模擬平台，學界多個團隊合作，現由 Genesis AI 與社群維護。一個平台模擬剛體、布料、液體、軟體等多種物理，CPU 與 GPU 都能跑，主打大量平行的 embodied AI 與機器人學習。很新，功能仍在快速變動。
+    【Newton】2025 年 GTC 由 NVIDIA、Google DeepMind、Disney Research 發表，Linux Foundation 下開源，建在 NVIDIA Warp 上，GPU 加速、可微分。底層可以換不同的物理演算法，其中一個就是 MuJoCo。Disney 用於娛樂機器人，Isaac Lab 整合中。很新，API 仍在變動。
+    【怎麼選】大量平行 RL：PhysX 5 / Isaac Lab、MuJoCo、Genesis、Newton。精確接觸力：Drake、MuJoCo。ROS 生態：Gazebo Sim + DART。遊戲與動畫：Bullet、PhysX。ODE 已少用於新專案，不列。
   </aside>
 </section>
 
@@ -355,8 +359,8 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    接著上一頁的引擎比較，直接看其中兩個引擎跑同一個任務。MuJoCo 原生 viewer：物理與畫面在同一個 process，最輕量。現場直接開 MuJoCo viewer；若現場出問題就播這段錄影。
-    方塊最終位置誤差 0.0 mm（headless 驗證的結果，見 out/compare/summary.md）。
+    MuJoCo 原生 viewer：物理與畫面在同一個 process，最輕量。現場直接開 viewer；出問題就播錄影。
+    方塊最終位置誤差 0.0 mm（headless 驗證，見 out/compare/summary.md）。
   </aside>
 </section>
 
@@ -371,8 +375,8 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    Gazebo Harmonic：DART 物理 + Ogre2 渲染。Gazebo 本身就是 plugin 架構，物理與渲染是兩個 plugin，這個平台的設計就已經在做解耦。
-    最終誤差 0.4 mm。這兩組都是「物理引擎 + 自帶畫面」的原生平台，重點是物理：同一條軌跡，MuJoCo 與 DART 都把方塊放到目標，誤差不同。第 5 章的 Demo 03 會保留這個 DART 物理，把 renderer 換成 Unreal。
+    Gazebo Harmonic：DART 物理 + Ogre2 渲染。物理與渲染是兩個 plugin，平台本身就是解耦設計。
+    同一條軌跡，MuJoCo 與 DART 都把方塊放到目標；DART 最終誤差 0.4 mm。
   </aside>
 </section>
 
@@ -408,9 +412,8 @@ math { font-size: 1.15em; }
   <span class="c-sensor">Camera Image</span></pre>
   </div>
   <aside class="notes">
-    左邊是層次：模擬器呼叫渲染引擎，渲染引擎（可能透過 wgpu 這種抽象層）呼叫 Vulkan / Metal / D3D，最後到 GPU。
-    第 5 章最後的 Bevy Demo 就是 Bevy → wgpu → Vulkan 這條路。
-    右邊是光柵化 pipeline：唯一從物理來的輸入是每個物體的 pose（綠色），其他都是渲染自己的資料。[R3]
+    層次：模擬器 → 渲染引擎 →（wgpu 等抽象層）→ Vulkan / Metal / D3D → GPU。Bevy Demo 走 Bevy → wgpu → Vulkan。
+    光柵化 pipeline：唯一來自物理的輸入是每個物體的 pose（綠色），其餘都是渲染自己的資料。[R3]
   </aside>
 </section>
 
@@ -425,9 +428,9 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    對機器人來說，renderer 不只是給人看的畫面，也是感測器：RGB、深度、分割、法向量，還有相機內外參與雜訊模擬。
-    這張是我們實際輸出的圖：同一台 webcam 視角、同一份場景描述（common/scene.yaml）、同一條軌跡，三個 renderer 畫出來的樣子。物理狀態幾乎一樣，外觀可以差很多。
-    原本規劃的 Wireframe / Basic / PBR / Ray tracing 四格比較，可以用 MuJoCo 原生畫面（第 5 章 Demo 01）補上「Basic shading」那一格。
+    對機器人而言 renderer 也是感測器：RGB、深度、分割、法向量，以及相機內外參與雜訊模擬。
+    圖：同一 webcam 視角、同一場景描述（common/scene.yaml）、同一條軌跡，三個 renderer 的輸出。物理狀態幾乎相同，外觀差很多。
+    Wireframe / Basic / PBR / Ray tracing 四格比較，可用 MuJoCo 原生畫面（Demo 01）補 Basic shading。
   </aside>
 </section>
 
@@ -473,10 +476,11 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    Coupled：物理、感測、渲染在同一個迴圈依序執行，渲染一慢，物理就被拖住。
-    Decoupled：物理自己推進，渲染器讀已完成的狀態快照。
-    不同元件本來就有不同頻率（右表是示意值，不是 SO-101 規格）。兩個關鍵概念：Fixed timestep——物理 Δt 不隨 FPS 改變；RTF——模擬時間對真實時間的比例。
-    電腦跑不動時應該讓 RTF 下降，而不是偷偷放大 Δt 去追真實時間，否則就回到上一個 Demo 的數值誤差。[Fiedler, Fix Your Timestep!]
+    Coupled：物理、感測、渲染在同一迴圈依序執行，渲染慢就拖住物理。
+    Decoupled：物理自己推進，渲染讀已完成的狀態快照。
+    右表頻率是示意值，不是 SO-101 規格。
+    Fixed timestep：物理 Δt 不隨 FPS 改變。RTF：模擬時間對真實時間的比例。
+    算不動時應讓 RTF 下降，不要放大 Δt 追真實時間，否則產生數值誤差。[Fiedler, Fix Your Timestep!]
   </aside>
 </section>
 
@@ -511,9 +515,9 @@ math { font-size: 1.15em; }
     </div>
   </div>
   <aside class="notes">
-    左邊：用軟體架構避免渲染阻塞物理。互動式 Viewer 可以跳過過期的狀態；但 Robot Learning 需要嚴格的 observation–action 對應時，反而要 lockstep。
-    右邊：架構好不代表物理準。Fixed timestep、積分器、solver 迭代、穩定性、可重現性，最後要用實機數據做 system identification。
-    第 5 章會看到一個實際例子：同一台 Husky 在三個物理引擎原地轉向，結果差很多，而且沒有實機數據就無法說誰對。
+    左：用架構避免渲染阻塞物理。互動 viewer 可跳過過期狀態；Robot Learning 需要嚴格的 observation–action 對應時要 lockstep。
+    右：架構好不代表物理準。Fixed timestep、積分器、solver 迭代、穩定性、可重現性，最後要用實機數據做 system identification。
+    例：同一台 Husky 在三個引擎原地轉向，結果差很多，沒有實機數據無法判斷誰對。
   </aside>
 </section>
 
@@ -534,9 +538,9 @@ math { font-size: 1.15em; }
     <p class="tiny" style="margin:0"><b>A · Coupled:</b> one worker runs 16 physics steps, then the render workload, then repeats (no catch-up). <b>B · Decoupled:</b> a physics worker paced to wall time publishes snapshots; a separate render worker draws the latest one and skips stale ones.</p>
   </div>
   <aside class="notes">
-    兩邊用同樣的 1 ms fixed timestep、同樣的初始條件，差別只有執行架構。A 是 coupled：一個 worker 依序做物理、再做「渲染」。B 是 decoupled：物理和渲染各在一個 worker，中間用 snapshot 交換。
-    把 Rendering workload 拉高（這是人為的 busy-wait，模擬渲染很貴）：A 的 physics steps/sec 和 RTF 一起掉，球看起來像慢動作；B 的物理仍維持約 1000 steps/s、RTF ≈ 1，只是畫面 FPS 下降、變得跳格。
-    重點：慢的 renderer 應該只降低視覺輸出，不應改變物理。兩邊 Δt 相同，所以這裡看到的差異不是數值積分誤差。
+    兩邊同樣 1 ms fixed timestep、同樣初始條件，只差執行架構。A coupled：一個 worker 依序做物理和渲染。B decoupled：物理、渲染各一個 worker，用 snapshot 交換。
+    拉高 Rendering workload（人為 busy-wait）：A 的 physics steps/sec 與 RTF 一起掉，像慢動作；B 維持約 1000 steps/s、RTF ≈ 1，只有 FPS 下降。
+    重點：慢 renderer 只該降低視覺輸出，不該改變物理。Δt 相同，差異不是積分誤差。
   </aside>
 </section>
 
@@ -568,9 +572,9 @@ PhysX
   └── Omniverse RTX    [04]</pre>
   </div>
   <aside class="notes">
-    五組 Demo，同一支 SO-101，同一條軌跡（common/trajectory.yaml），物理步長都是 2 ms。
-    右邊的樹狀圖是重點：Demo 03 重用 Demo 02 的物理後端，Demo 05 重用 Demo 01 的物理後端。兩個原生平台（Demo 01 MuJoCo、Demo 02 Gazebo）已經在第 2 章看過，這章從 Hybrid（Gazebo + Unreal）與 Integrated（Isaac Sim）的對比開始，最後用 MuJoCo + Bevy 收尾，接到第 6 章。
-    投影片以名稱稱呼 Demo；repo 資料夾編號（01-mujoco … 05-isaac）不同，不要混淆。
+    五組 Demo：同一支 SO-101、同一條軌跡（common/trajectory.yaml）、物理步長 2 ms。
+    樹狀圖：Demo 03 重用 Demo 02 的物理，Demo 05 重用 Demo 01 的物理。Demo 01、02 在第 2 章展示。
+    投影片以名稱稱呼 Demo，和 repo 資料夾編號（01-mujoco … 05-isaac）不同。
   </aside>
 </section>
 
@@ -589,8 +593,8 @@ PhysX
     <div class="media" style="height:250px; flex:none"><video data-src="media/d03_unreal_modes.mp4" muted loop playsinline controls></video><div class="cap">matched · render-only (visible, not touchable) · physics-only (touchable, not visible)</div></div>
   </div>
   <aside class="notes">
-    物理還是 Gazebo 的 DART，但畫面交給 Unreal。Gazebo 把每個 link 的 pose 用 UDP 送出（link-pose-v1），Unreal 只負責畫。座標與單位轉換在 Unreal 的邊界做（公尺 → 公分、右手 → 左手）。
-    下面三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有方塊——看得到但夾不起來；physics-only 只有 Gazebo 有——夾得起來但看不到。這就是第 6 章要講的 asset correspondence 問題。
+    物理是 Gazebo 的 DART，畫面交給 Unreal。Gazebo 以 UDP 送出每個 link 的 pose（link-pose-v1），Unreal 只負責畫。座標與單位在 Unreal 邊界轉換（公尺 → 公分、右手 → 左手）。
+    下方三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有，看得到、夾不起來；physics-only 只有 Gazebo 有，夾得起來、看不到。這就是 asset correspondence 問題。
   </aside>
 </section>
 
@@ -605,8 +609,8 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，是整合式架構的代表。不需要自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
-    注意：現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
+    Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，整合式架構的代表。不需自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
+    現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
   </aside>
 </section>
 
@@ -621,8 +625,8 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    最後一組：物理完全沒變，就是 Demo 01 的 MuJoCo（右上角重播 Demo 01 提醒大家），只把 viewer 換成自己寫的 Bevy renderer。Bevy 本身沒有任何物理，只畫 MuJoCo 送來的 pose。
-    這條 Rust → wgpu → Vulkan 的路線，就是我在第 6 章最後走到的方向。
+    物理與 Demo 01 相同（右上重播 Demo 01），只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    路線：Rust → wgpu → Vulkan，也是自建模擬器最後採用的方向。
   </aside>
 </section>
 
@@ -646,9 +650,9 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    反過來看：同一個 Unreal renderer，餵兩種不同的物理來源（DART 與 MuJoCo），畫面幾乎一樣，因為渲染只看 pose。
-    右表是實際測量：四種組合都把方塊放到目標 1 mm 內。關節追蹤誤差的差異來自伺服模式（PD position servo vs. velocity servo），不是 renderer。
-    DART → Unreal 和 DART 本身幾乎一樣，表示換 renderer 沒有改到物理。
+    同一個 Unreal renderer 餵兩種物理（DART、MuJoCo），畫面幾乎一樣，因為渲染只看 pose。
+    右表實測：四種組合都把方塊放到目標 1 mm 內。關節追蹤誤差的差異來自伺服模式（PD position servo vs. velocity servo），與 renderer 無關。
+    DART → Unreal 與 DART 本身幾乎一樣：換 renderer 沒改到物理。
   </aside>
 </section>
 
@@ -664,8 +668,8 @@ PhysX
     <p class="small" style="margin:0">Twelve blocks, four columns, three layers (<span class="mono">common/wall.yaml</span>). Bevy and Unreal receive every block pose from MuJoCo; Isaac simulates the same layout and joint trajectory with PhysX — so the falling pattern differs.</p>
   </div>
   <aside class="notes">
-    加碼 Demo：手臂掃過 12 塊積木牆。左邊兩個 renderer 吃的是同一份 MuJoCo 物理，所以倒塌方式一模一樣；右邊 Isaac 用 PhysX 自己算，同樣初始條件、同樣軌跡，倒法卻不同。
-    這直接說明：接觸豐富的場景裡，物理引擎的差異會被放大。
+    手臂掃過 12 塊積木牆。左邊兩個 renderer 用同一份 MuJoCo 物理，倒塌方式完全相同；右邊 Isaac 用 PhysX，同樣初始條件與軌跡，倒法不同。
+    接觸豐富的場景會放大物理引擎的差異。
   </aside>
 </section>
 
@@ -688,9 +692,9 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    同一份 Clearpath Husky A300 URDF、同一組輪速指令，三個物理引擎：直線行駛的終點差不到 4 mm，但原地轉向後的航向差了 25 度。
-    原地轉向時輪胎同時需要縱向抓地與側向滑移，這正是各家 contact / friction 模型差最多的地方。
-    沒有實機數據，就不能說哪一個對——這呼應第 4 章的 system identification。
+    同一份 Clearpath Husky A300 URDF、同一組輪速指令、三個物理引擎：直線終點差不到 4 mm，原地轉向後航向差 25 度。
+    原地轉向同時需要縱向抓地與側向滑移，是各家 contact / friction 模型差最多的地方。
+    沒有實機數據，無法判斷誰對；需要 system identification。
   </aside>
 </section>
 
@@ -713,11 +717,12 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    這是我自己的經驗。一開始在 Isaac Sim 實作，畫面與物理都好，但團隊成員的電腦跑不動。
-    隊友改用 Gazebo + Godot，大家都能跑，但畫面太醜，不夠支撐以相機為主的感知。
-    於是改成 Gazebo 物理 + Unreal 渲染，畫面好了，卻出現 Unreal 資產沒有 Gazebo 能用的物理表示的問題。
-    最後自己寫物理 + Vulkan 渲染。每一步都只能三選二，最後一步是用大量工程成本換來三者兼顧。
-    （專案背景只說是 camera-based vehicle perception，原始載具與用途不展示；示意圖用 Husky。）
+    個人經驗，每一步都只能三選二：
+    1. Isaac Sim：畫面與物理都好，但團隊電腦跑不動。
+    2. Gazebo + Godot：大家都能跑，但畫面不足以支撐相機感知。
+    3. Gazebo 物理 + Unreal 渲染：畫面好了，但 Unreal 資產沒有 Gazebo 能用的物理表示。
+    4. 自寫物理 + Vulkan 渲染：用大量工程成本換三者兼顧。
+    （原專案只說是 camera-based vehicle perception，不展示原始載具；示意圖用 Husky。）
   </aside>
 </section>
 
@@ -744,9 +749,9 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    這是本章核心。Unreal 的場景很漂亮——有坡、有石頭、有樹——但這些都只是視覺資產，Gazebo 那邊只有一個平面。地面車整段都在接觸地形，對不上的話馬上就看得出來：車浮在坡上，或直接穿過石頭。
-    當時有兩條路：把 Unreal 的幾何匯出成 Gazebo collision（多一條資產管線要維護），或讓 Unreal 擁有碰撞判定（authority 拆成兩邊）。原專案選了後者，同一套程式因此同時存在兩種 authority 模型（Godot 路徑仍由 Gazebo 擁有碰撞）。
-    右邊兩段影片是在今天這個 repo 用 Husky 重現的同類問題，不是原專案畫面：交通錐的 collider 在車道旁，但 renderer 把它畫在車道中央，所以車直接穿過去。兩種模式的 run.csv 逐位元組相同——差異只存在於渲染端。
+    本章核心。Unreal 場景有坡、石頭、樹，但都只是視覺資產；Gazebo 只有一個平面。地面車持續接觸地形，對不上立刻看得出來：車浮在坡上或穿過石頭。
+    兩條路：把 Unreal 幾何匯出成 Gazebo collision（多一條資產管線），或讓 Unreal 擁有碰撞判定（authority 拆兩邊）。原專案選後者，同一套程式因此有兩種 authority 模型（Godot 路徑仍由 Gazebo 擁有碰撞）。
+    右邊兩段是在本 repo 用 Husky 重現的同類問題，不是原專案畫面：交通錐的 collider 在車道旁，renderer 卻畫在車道中央，車直接穿過。兩種模式的 run.csv 逐位元組相同，差異只在渲染端。
   </aside>
 </section>
 
@@ -763,11 +768,11 @@ PhysX
     </table>
   </div>
   <aside class="notes">
-    其他踩過的坑，全部是原專案的真實事件：
-    (1) 時間同步：舊影格配上新姿態，guidance 用錯的組合反推目標方向。改成 pose 與影格成對、原子發布後，同一個 seed 從 3.2 公尺沒打中變成 0.14 公尺命中。
-    (2) Renderer 靜默凍結：renderer 只鎖第一個 UDP 來源，上游重啟後畫面就凍住，但檔案時間戳照常更新，結果 900 張訓練圖只有 33 張不同，detector 重訓三次都失敗。
-    (3) 物理碰撞體和畫面上的目標尺寸不同，三種判定互相矛盾。
-    (4) 同一份 ENU 真值要轉成兩種 renderer 座標系與單位。
+    原專案的真實事件：
+    (1) 時間同步：舊影格配新姿態，guidance 反推出錯的目標方向。改成 pose 與影格成對、原子發布後，同一個 seed 從偏離 3.2 公尺變成 0.14 公尺命中。
+    (2) Renderer 靜默凍結：只鎖第一個 UDP 來源，上游重啟後畫面凍住，但檔案時間戳照常更新；900 張訓練圖只有 33 張不同，detector 重訓三次失敗。
+    (3) 物理碰撞體與畫面目標尺寸不同，三種判定互相矛盾。
+    (4) 同一份 ENU 真值要轉成兩種 renderer 的座標系與單位。
   </aside>
 </section>
 
@@ -792,113 +797,16 @@ PhysX
       <div class="card"><h3>Images travel with their pose</h3><p class="small" style="margin:0">Every observation carries the state that produced it.</p></div>
     </div>
   </div>
-  <p class="small" style="margin:14px 0 0">Next: a simulation-ready asset needs both a visual and a physical representation →</p>
   <aside class="notes">
-    最後的自建引擎：所有東西都源自同一份場景描述（OpenUSD），先變成 Runtime Scene，再分別產生物理世界與 GPU 場景。
+    自建引擎：所有東西源自同一份場景描述（OpenUSD）→ Runtime Scene → 分別產生物理世界與 GPU 場景。
     四條原則：同一份資產同時產生 collision 與 visual；物理擁有權威狀態；明確的模擬時鐘；影像與產生它的姿態一起傳遞。
-    第一條原則直接引出第 7 章：模擬資產必須同時有視覺與物理兩種表示。[R5] RoboVerse 的 MetaSim 也是同樣的跨模擬器抽象思路。
+    第一條原則：模擬資產必須同時有視覺與物理兩種表示。[R5] RoboVerse 的 MetaSim 是同樣的跨模擬器抽象思路。
   </aside>
 </section>
 
 <!-- ================================================================ CH7 -->
-<section class="slide" data-chapter="07 · Simulation-Ready Assets">
-  <div class="kicker">07 · Case Study: Spoon Reconstruction</div>
-  <h2>Attempt 1 — Gaussian Splatting</h2>
-  <div class="body row">
-    <div class="col">
-      <div class="steps" style="flex-direction:column; gap:10px">
-        <div style="margin:0">Real spoon → multi-view image capture</div>
-        <div style="margin:0">Camera pose estimation</div>
-        <div style="margin:0">Gaussian Splatting optimization</div>
-        <div style="margin:0">Reconstructed object</div>
-      </div>
-      <p class="small" style="margin:0">Goal: put a real spoon into the simulator so SO-101 can manipulate it. 3DGS excels at novel view synthesis [R6].</p>
-    </div>
-    <div class="col">
-      <div class="placeholder grow"><b>PLACEHOLDER</b>Actual Gaussian Splatting scan of the spoon</div>
-      <table>
-        <tr><th>Possible challenge</th><th>Why</th></tr>
-        <tr><td>Specular reflection</td><td>Metal surface [R7]</td></tr>
-        <tr><td>Thin geometry</td><td>Hard to reconstruct</td></tr>
-        <tr><td>Textureless surface</td><td>Few stable features</td></tr>
-        <tr><td>Geometry extraction</td><td>Gaussians are not a mesh</td></tr>
-        <tr><td>Physical properties</td><td>No mass, inertia, friction</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">Possible technical causes, to be separated from what the actual scan showed.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    目標：把真實湯匙重建進模擬器，讓 SO-101 能操作它。第一個嘗試是 3D Gaussian Splatting：多視角拍攝、估計相機姿態、最佳化 Gaussian。
-    3DGS 很適合 novel view synthesis，但湯匙是金屬、反光、很薄、表面缺乏紋理。右表是「可能的」技術原因（R7 GaussianShader 討論反光材質），要和實際掃描結果分開講。
-    （右上預留實際掃描結果。）
-  </aside>
-</section>
-
-<section class="slide" data-chapter="07 · Simulation-Ready Assets">
-  <div class="kicker">07 · Attempt 2 — Agent-assisted Reconstruction</div>
-  <h2>Agent harness + Blender Python API</h2>
-  <div class="body row">
-<pre class="diagram" style="flex:.8">Reference Images / Measurements
-              ↓
-           AI Agent
-              ↓
-      Blender Python API
-              ↓
-      Generate Geometry
-              ↓
-      Render &amp; Inspect
-              ↓
-      Refine Geometry
-              │
-              └── Repeat</pre>
-    <div class="col">
-      <h3>A simulation-ready asset is more than looks</h3>
-      <table>
-        <tr><th class="c-render">Visual Asset</th><th class="c-physics">Physical Asset</th></tr>
-        <tr><td>Visual Mesh</td><td>Collision Mesh</td></tr>
-        <tr><td>Material</td><td>Mass</td></tr>
-        <tr><td>Texture</td><td>Center of Mass</td></tr>
-        <tr><td>Surface Appearance</td><td>Inertia Tensor</td></tr>
-        <tr><td>UV Mapping</td><td>Friction</td></tr>
-        <tr><td>Scale</td><td>Physical Dimensions</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">Flow is a suggested architecture; fill in the actual harness and tools used.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    第二個嘗試：用 Agent Harness 操作 Blender，從參考照片與實際量測尺寸出發，讓 Agent 透過 Blender Python API 產生幾何、渲染檢查、再修正，反覆迭代。
-    （左邊流程是示意架構，請依實際使用的 harness 與工具補充。）
-    右邊是重點：完整的模擬資產有兩半，視覺那半 3DGS 做得很好，但物理那半——碰撞 mesh、質量、質心、慣量、摩擦——它完全沒有。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="07 · Simulation-Ready Assets">
-  <div class="kicker">07 · Lessons Learned</div>
-  <h2>Looks real, yet not simulation-ready</h2>
-  <div class="body col">
-    <div class="row grow">
-      <div class="placeholder"><b>[A] PLACEHOLDER</b>Real object</div>
-      <div class="placeholder"><b>[B] PLACEHOLDER</b>Gaussian Splatting</div>
-      <div class="placeholder"><b>[C] PLACEHOLDER</b>Blender model</div>
-      <div class="placeholder"><b>[D] PLACEHOLDER</b>In simulator</div>
-    </div>
-    <table style="margin-top:16px">
-      <tr><th></th><th>Gaussian Splatting</th><th>Agent + Blender</th></tr>
-      <tr><td>Purpose</td><td>Photorealistic novel views</td><td>Editable, measurable geometry</td></tr>
-      <tr><td>Output</td><td>Gaussians (no watertight mesh)</td><td>Mesh with known scale</td></tr>
-      <tr><td>Physics integration</td><td class="c-warn">Needs mesh extraction + all physical properties</td><td class="c-state">Collision mesh derivable; mass &amp; friction still assigned</td></tr>
-    </table>
-  </div>
-  <aside class="notes">
-    四張並排：真實湯匙、3DGS 結果、Blender 模型、放進模擬器後。（預留給實際照片與截圖。）
-    3DGS 的目的是看起來像，Blender 重建的目的是幾何可編輯、可量測。整合到物理引擎時，後者容易很多，但質量和摩擦仍要另外指定。
-    這和第 6 章是同一個結論：視覺和物理是兩份資料，必須同時維護。
-  </aside>
-</section>
-
-<!-- ================================================================ CH8 -->
-<section class="slide" data-chapter="08 · Conclusion">
-  <div class="kicker">08 · Conclusion &amp; Discussion</div>
+<section class="slide" data-chapter="07 · Conclusion">
+  <div class="kicker">07 · Conclusion &amp; Discussion</div>
   <h2>Four engineering principles</h2>
   <div class="body col">
     <table>
@@ -906,7 +814,7 @@ PhysX
       <tr><td>Separation of Concerns</td><td>Physics and rendering have different responsibilities</td><td class="c-muted">Ch 1 · 3</td></tr>
       <tr><td>Replaceable Backends</td><td>Abstract interfaces make simulators swappable</td><td class="c-muted">Ch 5 demos</td></tr>
       <tr><td>Single Source of Truth</td><td>Keep the world state consistent across engines</td><td class="c-muted">Ch 6</td></tr>
-      <tr><td>Simulation Fidelity</td><td>Physics, visual and temporal accuracy are validated separately</td><td class="c-muted">Ch 2 · 4 · 7</td></tr>
+      <tr><td>Simulation Fidelity</td><td>Physics, visual and temporal accuracy are validated separately</td><td class="c-muted">Ch 2 · 4</td></tr>
     </table>
     <div class="card" style="margin-top:auto">
       <h3>Discussion</h3>
@@ -914,19 +822,21 @@ PhysX
     </div>
   </div>
   <aside class="notes">
-    總結四個工程觀念，每一個都對應到前面的章節。最後留時間討論：你們的模擬器裡權威狀態在哪裡？下一個專案會選整合式平台還是 hybrid？沒有實機時怎麼驗證物理？
+    四個工程觀念，各自對應前面的章節。
+    討論題：你的模擬器裡權威狀態在哪裡？下一個專案選整合式平台還是 hybrid？沒有實機時怎麼驗證物理？
   </aside>
 </section>
 
-<section class="slide title-slide" data-chapter="08 · Conclusion">
+<section class="slide title-slide" data-chapter="07 · Conclusion">
   <div style="font-size:54px; line-height:1.45; font-weight:600">
     <div><span class="c-physics">Physics</span> determines behavior.</div>
     <div><span class="c-render">Rendering</span> determines appearance.</div>
     <div><span class="c-state">Architecture</span> keeps them consistent.</div>
-    <div><span class="c-sensor">Assets</span> connect simulation to reality.</div>
   </div>
   <p class="small" style="margin-top:56px">Thank you · Questions?</p>
-  <aside class="notes">最後一張。四句話對應整場報告的四個部分。謝謝大家，開放提問。</aside>
+  <aside class="notes">
+    三句話對應整場的三個重點：物理、渲染、架構。開放提問。
+  </aside>
 </section>
 
 <!-- ================================================================ REFERENCES -->
@@ -941,11 +851,11 @@ PhysX
       <tr><td class="mono">R3</td><td>Kajiya. <i>The Rendering Equation</i></td><td>SIGGRAPH 1986</td></tr>
       <tr><td class="mono">R4</td><td>Xiang et al. <i>SAPIEN: A SimulAted Part-Based Interactive ENvironment</i></td><td>CVPR 2020</td></tr>
       <tr><td class="mono">R5</td><td><i>RoboVerse: Towards a Unified Platform, Dataset and Benchmark for Scalable and Generalizable Robot Learning</i> (arXiv:2504.18904)</td><td>2025</td></tr>
-      <tr><td class="mono">R6</td><td>Kerbl, Kopanas, Leimkühler, Drettakis. <i>3D Gaussian Splatting for Real-Time Radiance Field Rendering</i></td><td>SIGGRAPH 2023</td></tr>
-      <tr><td class="mono">R7</td><td>Jiang et al. <i>GaussianShader: 3D Gaussian Splatting with Shading Functions for Reflective Surfaces</i></td><td>CVPR 2024</td></tr>
     </table>
   </div>
-  <aside class="notes">建議優先閱讀 R1、R2、R5、R6、R7。</aside>
+  <aside class="notes">
+    優先閱讀：R1、R2、R5。
+  </aside>
 </section>
 
 <section class="slide" data-chapter="References">
@@ -959,11 +869,12 @@ PhysX
       <tr><td>RoboVerse MetaSim — Hybrid Rendering (MuJoCo physics + Isaac Sim renderer)</td><td class="mono tiny">roboverse.wiki/metasim/features/hybrid_rendering</td></tr>
       <tr><td>Khronos Group — Vulkan Tutorial</td><td class="mono tiny">docs.vulkan.org/tutorial</td></tr>
       <tr><td>wgpu</td><td class="mono tiny">github.com/gfx-rs/wgpu</td></tr>
-      <tr><td>Blender Python API</td><td class="mono tiny">docs.blender.org/api/current</td></tr>
       <tr><td>Clearpath Husky A300 description (BSD-3-Clause)</td><td class="mono tiny">assets/husky/LICENSE</td></tr>
     </table>
   </div>
-  <aside class="notes">官方文件與文章，和學術論文分開列。</aside>
+  <aside class="notes">
+    官方文件與文章，和學術論文分開列。
+  </aside>
 </section>
 
 <div id="footer"><span id="f-chapter"></span><span id="f-num"></span></div>
@@ -1022,7 +933,7 @@ function show(i) {
   document.getElementById("progress").style.width = `${(i + 1) / slides.length * 100}%`;
   if (location.hash !== `#${i + 1}`) history.replaceState(null, "", `#${i + 1}`);
   const notes = s.querySelector("aside.notes");
-  document.getElementById("notes-overlay").textContent = notes ? notes.textContent.trim() : "";
+  document.getElementById("notes-overlay").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
   updatePresenter();
 }
 
