@@ -152,6 +152,10 @@ First-time use: `just setup` (sim2real assets via `just props`, 01's uv environm
 Requirements: Linux, NVIDIA GPU (this machine: RTX 3080 Ti 12 GB), `uv`, `just`, Rust, Gazebo Harmonic (gz-sim 8),
 Isaac Sim (`~/isaacsim`, actually 6.2.0-rc.14), Unreal Engine 5.8 (`~/Downloads/UnrealEngine`).
 
+### Arm sweeps a block wall
+
+From the repository root, run `just bevy wall`, `just unreal wall`, or `just isaac wall`. Twelve blocks stand on the table in four columns and three layers. The arm holds still for 1.5 seconds, sweeps through the wall, and the scene resets after each round. Bevy and Unreal receive each block's position and rotation from MuJoCo; Isaac simulates the same initial layout and joint trajectory with PhysX. The scene is defined in `common/wall.yaml`.
+
 ## Live demo notes
 
 **Suggested order**
@@ -185,8 +189,9 @@ Isaac Sim (`~/isaacsim`, actually 6.2.0-rc.14), Unreal Engine 5.8 (`~/Downloads/
 
 ## Talk slides
 
-`slides/index.html` is the HTML deck for the talk, built from `TOPIC.md`. It embeds the demo
-recordings from `out/`, so collect them first:
+`slides/index.html` is the HTML deck for the talk, built from `TOPIC.md`. The demo recordings and
+figures it embeds are committed in `slides/media/`, so a fresh clone plays them without running any
+engine. After re-recording a demo, refresh them from `out/` and commit the result:
 
 ```bash
 just slides                      # slides/collect_media.sh, then serve on http://127.0.0.1:8123/
@@ -196,11 +201,10 @@ just dev                         # serve slides and synced speaker notes on the 
 For a talk, open the **Presenter** URL printed by `just dev` on the computer driving the
 display. On a phone connected to the same network, open the printed **LAN notes** URL to
 follow the current slide's speaker notes. Swipe left or right to browse notes manually, and
-tap **跟隨講者** to resume syncing. Use **LAN slides** to browse the slides with the same
+tap **跟隨講者** (follow presenter) to resume syncing. Use **LAN slides** to browse the slides with the same
 gestures or the navigation buttons. Use `just dev 8124` to choose another port.
 
-Opening `slides/index.html` directly from disk also works once `slides/media/` (git-ignored) is
-filled. Keys: arrows / space / `I J K L` to navigate, `N` speaker notes (Traditional Chinese), `P` presenter
+Opening `slides/index.html` directly from disk also works. Keys: arrows / space / `I J K L` to navigate, `N` speaker notes (Traditional Chinese), `P` presenter
 window with timer, `F` fullscreen. Slides 6 and 12 are interactive: the discrete-timestep demo
 (Chapter 3) and the coupled vs. decoupled rendering-bottleneck demo (Chapter 5) run in the browser
 with their own integrators; no physics engine is involved. A missing video shows a placeholder
@@ -213,7 +217,3 @@ Project code is [MIT](LICENSE). The SO-101 description files and meshes in `asse
 the MJCF / SDF / USD / FBX derived from them remain Apache-2.0.
 The sim2real dressing assets (YCB objects, CC BY 4.0; Poly Haven models, HDRI and textures, CC0) are not in git:
 `just props` downloads them into `assets/props/`; attribution and the YCB citation are in [`assets/PROPS_ATTRIBUTION.md`](assets/PROPS_ATTRIBUTION.md).
-
-### 手臂撞方塊牆
-
-在專案根目錄分別執行 `just bevy wall`、`just unreal wall` 或 `just isaac wall`。桌上的 12 個方塊排成四列三層，手臂停留 1.5 秒後橫掃牆面，每輪結束會重置。Bevy 和 Unreal 從 MuJoCo 接收每個方塊的位置與旋轉，Isaac 則以 PhysX 模擬同一組初始位置和關節軌跡。場景定義在 `common/wall.yaml`。
