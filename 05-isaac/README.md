@@ -26,6 +26,7 @@ Requires Isaac Sim 6.x; the default path is `~/isaacsim`. If it is installed els
 | `just headless` | No window. Outputs `run.csv`, `result.json`, RTX screenshots (7 moments x overview/closeup/real), 10 fps frames and an mp4 |
 | `just sim2real` | No window, sim2real dressing: RTX and **path-traced** stills from the webcam camera `real`, a webcam-view mp4, and a byte-for-byte check of its `run.csv` against the bare run (see "Sim2real dressing") |
 | `just bare` | Headless with `--dressing bare`: the old look, without props, HDRI or wood desk |
+| `just sim2real-gripper` | No window, sim2real dressing, mp4 from the camera `gripper` that rides on `gripper_link` (`out/05-isaac/sim2real_gripper/`) |
 | `just props-usd` | Converts the downloaded props (`assets/props/*/model.glb`) to USD once. `run`, `once`, `headless` and `sim2real` call it automatically |
 | `just verify` | After `headless` finishes, checks PASS/FAIL against the criteria in scene.yaml |
 | `just physics-only` | Runs physics only, no rendering at all; the output CSV is byte-for-byte identical to the rendered run |
@@ -35,7 +36,7 @@ Requires Isaac Sim 6.x; the default path is `~/isaacsim`. If it is installed els
 
 All output goes to `out/05-isaac/` (can be changed with `--out` or `$OUTPUT_DIR`). `just sim2real` writes to `out/05-isaac/sim2real/`.
 Flags you can pass to `run`, `once` or `headless`: `--dressing sim2real|bare` (the default is sim2real when `assets/props/` exists),
-`--camera overview|closeup|real` (windowed view), `--frames-cam overview|closeup|real`, `--still-t T --pt-spp N`.
+`--camera overview|closeup|real|gripper` (windowed view), `--frames-cam overview|closeup|real|gripper`, `--still-t T --pt-spp N`.
 The first launch of Isaac Sim compiles shaders, which may take 1 to 2 minutes; after that each launch takes about 10 seconds.
 
 ## What is physics and what is rendering

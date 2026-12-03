@@ -52,9 +52,9 @@ ap.add_argument("--dressing", choices=["auto", "sim2real", "bare"], default="aut
                      "scene; auto = sim2real when assets/props/ exists")
 ap.add_argument("--props-root", default=None,
                 help="override scene.yaml dressing.assets_root (repo-relative or absolute; e.g. to test the fallback)")
-ap.add_argument("--camera", choices=["overview", "closeup", "real"], default="overview",
-                help="windowed: viewport camera (real = the shared webcam viewpoint)")
-ap.add_argument("--frames-cam", choices=["overview", "closeup", "real"], default="overview",
+ap.add_argument("--camera", choices=["overview", "closeup", "real", "gripper"], default="overview",
+                help="windowed: viewport camera (real = the shared webcam viewpoint, gripper = the camera on the gripper)")
+ap.add_argument("--frames-cam", choices=["overview", "closeup", "real", "gripper"], default="overview",
                 help="headless: camera of the frame sequence / mp4")
 ap.add_argument("--still-t", type=float, default=None,
                 help="headless: at this sim time also write real_cam.png, overview.png, closeup.png")
@@ -113,6 +113,7 @@ JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_ro
 CSV_HEADER = ("t,shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll,gripper,"
               "cube_x,cube_y,cube_z,cube_qw,cube_qx,cube_qy,cube_qz")
 DRESSING = None
+GRIPPER_CAM = None   # USD path of the gripper camera (build_stage)
 SHOTS = [(0.0, "00_home"), (4.3, "01_grasp_pose"), (5.8, "02_grasped"), (8.1, "03_carry"),
          (10.9, "04_placed"), (12.0, "05_released"), (14.99, "06_end")]
 if args.wall:
@@ -411,7 +412,7 @@ def build_stage(traj: Trajectory):
         js.CreateVelocityAttr(0.0)
 
     # ---------------- sim2real dressing (render side; static prop colliders far outside the reach)
-    global DRESSING
+    global DRESSING, GRIPPER_CAM
     if args.dressing == "sim2real":
         DRESSING = sim2real.Dressing(SCENE, ROOT, show_colliders=args.show_colliders, assets_root=args.props_root)
         DRESSING.build(stage)
@@ -420,6 +421,8 @@ def build_stage(traj: Trajectory):
     look_at_camera(stage, "/World/cam_overview", (0.78, -0.62, 0.52), (0.13, 0.0, 0.10))
     look_at_camera(stage, "/World/cam_closeup", (0.56, 0.0, 0.24), (0.17, 0.0, 0.03), focal=18.0)
     sim2real.define_real_camera(stage, SCENE)
+    gc = sim2real.gripper_cam_spec(SCENE)
+    GRIPPER_CAM = sim2real.define_gripper_camera(stage, SCENE, links[gc["link"]].GetPath().pathString)
     simulation_app.update()
     if DRESSING is not None:
         warn = DRESSING.warning()
@@ -471,9 +474,13 @@ def main() -> int:
         import omni.replicator.core as rep
         anns = {}
         rc = sim2real.real_cam_spec(SCENE)
-        for name, cam, res in (("overview", "/World/cam_overview", (args.width, args.height)),
-                               ("closeup", "/World/cam_closeup", (args.width, args.height)),
-                               ("real", sim2real.REAL_CAM, (rc["width"], rc["height"]))):
+        cams = [("overview", "/World/cam_overview", (args.width, args.height)),
+                ("closeup", "/World/cam_closeup", (args.width, args.height)),
+                ("real", sim2real.REAL_CAM, (rc["width"], rc["height"]))]
+        if args.frames_cam == "gripper":      # an extra render product costs time: only when asked for
+            gc = sim2real.gripper_cam_spec(SCENE)
+            cams.append(("gripper", GRIPPER_CAM, (gc["width"], gc["height"])))
+        for name, cam, res in cams:
             rp = rep.create.render_product(cam, res)
             a = rep.AnnotatorRegistry.get_annotator("rgb")
             a.attach([rp])
@@ -491,7 +498,7 @@ def main() -> int:
         from omni.kit.viewport.utility import get_active_viewport
         vp = get_active_viewport()
         if vp is not None:
-            vp.camera_path = sim2real.REAL_CAM if args.camera == "real" else f"/World/cam_{args.camera}"
+            vp.camera_path = {"real": sim2real.REAL_CAM, "gripper": GRIPPER_CAM}.get(args.camera, f"/World/cam_{args.camera}")
 
     def capture(names_paths):
         for _ in range(3):            # a couple of frames so the annotator holds this state
