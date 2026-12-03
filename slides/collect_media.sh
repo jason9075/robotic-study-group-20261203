@@ -50,6 +50,7 @@ copy 04-gazebo-unreal/matched.mp4             d03_unreal_matched.mp4
 copy 04-gazebo-unreal/modes_side_by_side.mp4  d03_unreal_modes.mp4
 copy 05-isaac/so101_pick.mp4                  d04_isaac.mp4
 copy 05-isaac/sim2real/so101_pick.mp4         d04_isaac_sim2real.mp4
+copy 04-gazebo-unreal/matched_real.mp4        d03_unreal_real.mp4
 copy 02-mujoco-bevy/demo.mp4                  d05_bevy.mp4
 copy 02-mujoco-bevy/sim2real/real_cam.mp4     d05_bevy_real_cam.mp4
 
@@ -68,6 +69,7 @@ still compare/compare.png                             compare_so101.jpg 1800
 
 # Chapter 5 / 7: Husky A300 (husky-outdoor branch)
 still compare/husky.png                               compare_husky.jpg 1800
+copy 01-mujoco/husky/husky.mp4                husky_mujoco.mp4
 copy husky-field/renderers.mp4                husky_renderers.mp4
 copy husky-field/comparison.mp4               husky_offset.mp4
 copy 04-gazebo-unreal/husky-mismatch/husky.mp4  husky_unreal_mismatch.mp4
