@@ -26,6 +26,9 @@ class Sim:
     traj: Trajectory
     scene: dict
     settle: float = 1.0          # extra seconds after the last keyframe (hold final targets)
+    # failure scenes (so101_mj/failures.py): called after every reset; steps MuJoCo in place of mj_step
+    after_reset: object = None
+    stepper: object = None
     d: mujoco.MjData = field(init=False)
 
     def __post_init__(self):
@@ -42,6 +45,8 @@ class Sim:
         self.d.qpos[self.qadr] = q0       # initial joint state = first keyframe (SPEC contract)
         self.d.ctrl[:] = q0
         mujoco.mj_forward(self.m, self.d)
+        if self.after_reset:
+            self.after_reset(self)
 
     @property
     def t(self) -> float:
@@ -55,7 +60,10 @@ class Sim:
 
     def step(self):
         self.d.ctrl[:] = self.traj(self.d.time)
-        mujoco.mj_step(self.m, self.d)
+        if self.stepper:
+            self.stepper(self.m, self.d)
+        else:
+            mujoco.mj_step(self.m, self.d)
 
     def measured_q(self) -> np.ndarray:
         return self.d.qpos[self.qadr].copy()

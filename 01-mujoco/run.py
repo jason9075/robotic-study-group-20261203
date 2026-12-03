@@ -6,6 +6,7 @@ Examples
   uv run python run.py --viewer                         # live, native MuJoCo viewer (real time)
   uv run python run.py --viewer --publish               # + link-pose-v1 to 127.0.0.1:15700
   uv run python run.py --publish 127.0.0.1:15701 --loop # headless physics server for a renderer
+  uv run python run.py --failure explosion --publish    # failure-mode scene (common/failures.yaml)
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from so101_mj import failures  # noqa: E402
 from so101_mj.common import OUT_DIR, ROOT, TRAJ_YAML, SCENE_YAML, Trajectory, build_model, load_yaml  # noqa: E402
 from so101_mj.linkpose import PacketBuilder, UdpPublisher, parse_addr  # noqa: E402
 from so101_mj.sim import CSV_HEADER, Sim, placement_report  # noqa: E402
@@ -35,6 +37,19 @@ from so101_mj.sim import CSV_HEADER, Sim, placement_report  # noqa: E402
 # moments worth a screenshot (sim time, name)
 SHOTS = [(0.0, "00_home"), (4.3, "01_grasp_pose"), (5.8, "02_grasped"), (8.1, "03_carry"),
          (10.9, "04_placed"), (12.0, "05_released"), (14.99, "06_end")]
+
+
+def jitter_report(sim: Sim, objects: dict) -> dict:
+    """Torso speed of each doll at the end of the run: the tuned one rests, the broken one does not."""
+    speeds = {}
+    for name in objects:
+        if name.endswith("_torso"):
+            res = np.zeros(6)
+            mujoco.mj_objectVelocity(sim.m, sim.d, mujoco.mjtObj.mjOBJ_BODY, sim.m.body(name).id, res, 0)
+            speeds[name] = round(float(np.linalg.norm(res[3:])), 5)
+    broken = [v for k, v in speeds.items() if k.startswith("broken")]
+    tuned = [v for k, v in speeds.items() if k.startswith("tuned")]
+    return {"torso_speed_m_s": speeds, "success": bool(broken and tuned and min(broken) > 10 * max(tuned) + 1e-3)}
 
 
 def main() -> int:
@@ -54,23 +69,40 @@ def main() -> int:
     ap.add_argument("--no-cube", action="store_true", help="physics scene without the cube")
     ap.add_argument("--settle", type=float, default=1.0, help="seconds to hold after the last keyframe")
     ap.add_argument("--wall", action="store_true")
+    ap.add_argument("--failure", choices=failures.KINDS, default=None,
+                    help="failure-mode scene for the slides (common/failures.yaml); not the pick contract")
     args = ap.parse_args()
 
     scene = load_yaml(SCENE_YAML)
     trajectory_path = TRAJ_YAML.with_name("wall.yaml") if args.wall else TRAJ_YAML
     if args.wall:
         scene["blocks"] = load_yaml(trajectory_path)["blocks"]
-    m, _ = build_model(scene, with_cube=not args.no_cube)
-    traj = Trajectory.load(trajectory_path)
-    sim = Sim(m, traj, scene, settle=args.settle)
     size = scene["cube"]["size"]
-    packets = PacketBuilder(m, {n: [size] * 3 for n in scene.get("blocks", ["cube"])})
+    guard = None
+    if args.failure:
+        m, traj, objects, settle = failures.build(args.failure, scene)
+        if args.failure == "explosion":
+            guard = failures.BlowupGuard()
+
+            def fresh_guard(s: Sim):
+                guard.__init__()  # every pass starts unexploded
+
+            sim = Sim(m, traj, scene, settle=settle, after_reset=fresh_guard, stepper=guard.step)
+        else:
+            sim = Sim(m, traj, scene, settle=settle)
+    else:
+        m, _ = build_model(scene, with_cube=not args.no_cube)
+        traj = Trajectory.load(trajectory_path)
+        sim = Sim(m, traj, scene, settle=args.settle)
+        objects = {n: [size] * 3 for n in scene.get("blocks", ["cube"])}
+    packets = PacketBuilder(m, objects)
     pub = UdpPublisher(parse_addr(args.publish)) if args.publish else None
     realtime = args.realtime or args.viewer or args.publish is not None
     args.out.mkdir(parents=True, exist_ok=True)
 
     print(f"[01-mujoco] MuJoCo {mujoco.__version__}, dt={m.opt.timestep*1000:.1f} ms, "
-          f"trajectory {traj.duration:.1f} s + {args.settle:.1f} s settle, "
+          f"trajectory {traj.duration:.1f} s + {sim.settle:.1f} s settle, "
+          f"{'failure ' + args.failure + ', ' if args.failure else ''}"
           f"{'viewer' if args.viewer else 'headless'}"
           f"{', publish ' + ':'.join(map(str, pub.addr)) if pub else ''}")
 
@@ -171,7 +203,12 @@ def main() -> int:
                     csv_tmp.replace(args.csv)
                     if args.record:
                         rec_tmp.replace(args.record)
-                    if args.wall:
+                    if args.failure == "explosion":
+                        rep = {"failure": "explosion", "blowup_sim_time_s": guard.t_blowup,
+                               "success": guard.t_blowup is not None}
+                    elif args.failure == "jitter":
+                        rep = {"failure": "jitter", **jitter_report(sim, objects)}
+                    elif args.wall:
                         moved = [n for n, p in scene["blocks"].items() if n in packets.obj_ids
                                  and math.dist(sim.d.xpos[m.body(n).id], p) > size / 2]
                         rep = {"blocks_displaced": moved, "success": bool(moved)}

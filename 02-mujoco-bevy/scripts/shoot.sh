@@ -42,7 +42,8 @@ for _ in range(120):
     time.sleep(1 / 60)
 PY
     # real MuJoCo physics, no MuJoCo rendering at all; streams link-pose-v1 in real time
-    (cd "$root/01-mujoco" && exec uv run --quiet python run.py --publish "127.0.0.1:$port" --loop --no-render) \
+    # PUBLISH_ARGS: extra run.py flags, e.g. "--failure jitter" (common/failures.yaml)
+    (cd "$root/01-mujoco" && exec uv run --quiet python run.py --publish "127.0.0.1:$port" --loop --no-render ${PUBLISH_ARGS:-}) \
         >"$out/publisher.log" 2>&1 &
     fpid=$! ;;
   *) echo "feed must be replay|live"; kill $rpid; exit 2 ;;
