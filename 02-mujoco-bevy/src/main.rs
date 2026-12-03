@@ -134,7 +134,8 @@ fn parse_args() -> Args {
                      --shot-at t1,t2,..   screenshot when the stream's sim_time crosses each t\n\
                      --exit-when-done     exit after the last --shot-at screenshot\n\
                      --timeout S          exit with an error after S wall seconds\n\
-                     --camera overview|closeup|jitter|real   initial view (real = the shared webcam, SPEC)\n\
+                     --camera overview|closeup|jitter|real|gripper   initial view (real = the shared webcam,\n\
+                                          gripper = the camera on the gripper, both SPEC)\n\
                      --dressing sim2real|bare   set dressing (default: sim2real if assets/props exists)\n\
                      --no-overlay         hide the text overlay (clean \"photo\" frames; H toggles)\n\
                      --stage S            show one render-pipeline stage: wireframe|mesh|color|lighting|tonemap\n\
@@ -221,6 +222,18 @@ struct Orbit {
     /// the shared "real" webcam (fixed pose, own fov / clip planes); active while `in_real`
     real: RealCam,
     in_real: bool,
+    /// the "gripper" camera riding on a URDF link (SPEC `dressing.gripper_camera`); active while `in_gripper`
+    gripper: GripperCam,
+    in_gripper: bool,
+}
+
+#[derive(Clone)]
+struct GripperCam {
+    link: String,
+    mount: Transform, // in the link frame (SPEC, Z up); Bevy camera looks along its -Z, +Y up
+    vfov: f32,
+    near: f32,
+    far: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -381,6 +394,7 @@ fn setup(
     let scene: SceneYaml = serde_yaml::from_str(&scene_text).expect("parse scene.yaml");
     let dressing_yaml = dressing::parse(&scene_text);
     let real = real_camera(dressing_yaml.as_ref().map(|d| &d.camera));
+    let gripper = gripper_camera(dressing_yaml.as_ref().and_then(|d| d.gripper_camera.as_ref()));
     let dress = resolve_dressing(&args, dressing_yaml);
     let mut info = DressingInfo { mode: if dress.is_some() { "sim2real" } else { "bare" }, ..default() };
 
@@ -688,6 +702,8 @@ fn setup(
         home: (target, yaw, pitch, dist),
         real,
         in_real: args.camera == "real",
+        gripper,
+        in_gripper: args.camera == "gripper",
     });
     let mut offscreen = None;
     let mut cam = commands.spawn((
@@ -764,7 +780,7 @@ fn setup(
         commands.spawn((
             Node { position_type: PositionType::Absolute, bottom: px(8), left: px(12), ..default() },
             UiTargetCamera(cam),
-            Text::new("L-drag orbit | R-drag pan | wheel zoom | O auto-orbit | R reset | C close-up | V real webcam | H overlay | P screenshot | Esc quit"),
+            Text::new("L-drag orbit | R-drag pan | wheel zoom | O auto-orbit | R reset | C close-up | V real webcam | G gripper cam | H overlay | P screenshot | Esc quit"),
             TextFont { font_size: FontSize::Px(13.0), ..default() },
             TextColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
             OverlayPanel,
@@ -795,6 +811,32 @@ fn real_camera(c: Option<&dressing::CameraYaml>) -> RealCam {
         None => (Vec3::new(1.05, -0.38, 0.55), Vec3::new(0.1, 0.0, 0.06), 43.0f32.to_radians(), 0.05, 20.0),
     };
     RealCam { transform: Transform::from_translation(zup(pos)).looking_at(zup(at), Vec3::Y), vfov, near, far }
+}
+
+/// The "gripper" camera (SPEC `dressing.gripper_camera`), fixed in a URDF link frame; defaults
+/// mirror the SPEC numbers in case scene.yaml has none.
+fn gripper_camera(c: Option<&dressing::GripperCameraYaml>) -> GripperCam {
+    let (link, pos, fwd, up, vfov, near, far) = match c {
+        Some(c) => (
+            c.link.clone(),
+            Vec3::from(c.position),
+            Vec3::from(c.forward),
+            Vec3::from(c.up),
+            c.vfov_rad(),
+            c.near,
+            c.far,
+        ),
+        None => (
+            "gripper_link".to_string(),
+            Vec3::new(-0.008, 0.055, 0.0),
+            Vec3::new(0.0, -0.35, -1.0),
+            Vec3::Y,
+            70.0f32.to_radians(),
+            0.01,
+            20.0,
+        ),
+    };
+    GripperCam { link, mount: Transform::from_translation(pos).looking_to(fwd, up), vfov, near, far }
 }
 
 /// Decide sim2real vs bare and print the ONE dressing log line (SPEC fallback rule).
@@ -1051,7 +1093,24 @@ fn orbit_camera(
     scroll: Option<Res<AccumulatedMouseScroll>>,
     time: Res<Time>,
     mut cam: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
+    links: Query<(&LinkFrame, &Transform), Without<Camera3d>>,
+    root: Query<&Transform, (With<WorldZUp>, Without<Camera3d>)>,
 ) {
+    if orbit.in_gripper {
+        // rides on the link: world = Z-up root * link pose (from the last packet) * mount
+        let g = &orbit.gripper;
+        let (Ok(root), Some((_, link))) = (root.single(), links.iter().find(|(l, _)| l.0 == g.link)) else {
+            return;
+        };
+        let world = root.mul_transform(*link).mul_transform(g.mount);
+        for (mut tf, mut proj) in &mut cam {
+            *tf = world;
+            if let Projection::Perspective(p) = proj.as_mut() {
+                (p.fov, p.near, p.far) = (g.vfov, g.near, g.far);
+            }
+        }
+        return;
+    }
     if orbit.in_real {
         // the shared webcam: fixed pose and lens, mouse ignored (R / C / V leave it)
         let r = orbit.real;
@@ -1111,13 +1170,20 @@ fn keyboard(
     if keys.just_pressed(KeyCode::KeyR) {
         (orbit.target, orbit.yaw, orbit.pitch, orbit.dist) = orbit.home;
         orbit.in_real = false;
+        orbit.in_gripper = false;
     }
     if keys.just_pressed(KeyCode::KeyC) {
         (orbit.target, orbit.yaw, orbit.pitch, orbit.dist) = CLOSEUP;
         orbit.in_real = false;
+        orbit.in_gripper = false;
     }
     if keys.just_pressed(KeyCode::KeyV) {
         orbit.in_real = !orbit.in_real;
+        orbit.in_gripper = false;
+    }
+    if keys.just_pressed(KeyCode::KeyG) {
+        orbit.in_gripper = !orbit.in_gripper;
+        orbit.in_real = false;
     }
     if keys.just_pressed(KeyCode::KeyH) {
         for mut v in &mut panels {
@@ -1156,7 +1222,13 @@ fn update_overlay(
         ),
         _ => "bare".to_string(),
     };
-    let cam = if orbit.in_real { "real (webcam, SPEC)" } else { "orbit" };
+    let cam = if orbit.in_gripper {
+        "gripper (SPEC)"
+    } else if orbit.in_real {
+        "real (webcam, SPEC)"
+    } else {
+        "orbit"
+    };
     let header = format!("RENDERER  Bevy 0.20.1 (wgpu) - zero physics\nscene     {dress}   camera {cam}\n");
     let s = match rx.latest.as_ref() {
         None => format!(
@@ -1219,7 +1291,7 @@ fn finish(
         "dressing_props": info.props,
         "dressing_hdri": info.hdri,
         "dressing_missing_files": info.missing,
-        "camera": if orbit.in_real { "real" } else { args.camera.as_str() },
+        "camera": if orbit.in_gripper { "gripper" } else if orbit.in_real { "real" } else { args.camera.as_str() },
         "mode": if args.offscreen { "offscreen" } else { "window" },
         "listen": rx.addr,
         "source": last.map(|p| p.source.clone()),
