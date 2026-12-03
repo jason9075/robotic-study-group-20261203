@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Demo 04 video: Gazebo-DART physics -> link-pose-v1 -> Unreal, one full pick-and-place per scene mode.
 #
-#   scripts/make_video.sh [matched|render-only|physics-only]
+#   scripts/make_video.sh [matched|render-only|physics-only] [extra run_demo.sh words, e.g. hud=off]
 #       Two headless runs (`run_demo.sh frames`, overview then closeup camera), then ffmpeg puts the
 #       closeup in a corner inset of the overview -> out/04-gazebo-unreal/<mode>.mp4
 #   scripts/make_video.sh side-by-side
@@ -9,13 +9,14 @@
 #
 # Both runs take their frames on the same sim-time grid, so the inset is in step with the overview
 # even though they come from two separate Gazebo runs. Env: FPS (default 20), RTF (see run_demo.sh),
-# INSET=0 (overview only, one run), REUSE=1 (skip the runs, re-encode the frames already on disk).
+# INSET=0 (overview only, one run), REUSE=1 (skip the runs, re-encode the frames already on disk),
+# CAMERA=real|closeup (implies INSET=0: that camera only, one run -> out/04-gazebo-unreal/<mode>_<camera>.mp4).
 set -Eeuo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 root="$(cd "$here/.." && pwd -P)"
 out="$root/out/04-gazebo-unreal"
 fps=${FPS:-20}
-mode=${1:-matched}; mode=${mode#scene=}
+mode=${1:-matched}; mode=${mode#scene=}; shift || true
 
 if [[ "$mode" == side-by-side ]]; then
   ins=(); for m in matched render-only physics-only; do
@@ -31,10 +32,12 @@ if [[ "$mode" == side-by-side ]]; then
 fi
 case "$mode" in matched|render-only|physics-only) ;; *) echo "bad scene '$mode' (matched|render-only|physics-only|side-by-side)" >&2; exit 2 ;; esac
 
-cams=(overview); [[ "${INSET:-1}" == 1 ]] && cams+=(closeup)
+cam0=${CAMERA:-overview}; inset=${INSET:-1}; [[ "$cam0" == overview ]] || inset=0
+dest="$out/$mode.mp4"; [[ "$cam0" == overview ]] || dest="$out/${mode}_$cam0.mp4"
+cams=("$cam0"); [[ "$inset" == 1 ]] && cams+=(closeup)
 for cam in "${cams[@]}"; do
   # one GPU program at a time: the runs are strictly sequential
-  [[ "${REUSE:-0}" == 1 ]] || FPS=$fps bash "$here/scripts/run_demo.sh" frames "$mode" "$cam"
+  [[ "${REUSE:-0}" == 1 ]] || FPS=$fps bash "$here/scripts/run_demo.sh" frames "$mode" "$cam" "$@"
   # Frames are named unreal_<mode>_t<sim_time>.png. Lay them out on the fixed sim-time grid as
   # seq_NNNN.png symlinks; a grid slot with no frame of its own (renderer was slower than the grid)
   # repeats the latest earlier frame, so the video always runs at true speed.
@@ -58,15 +61,15 @@ print(f"[video] {d}: {len(frames)} frames, {filled} grid slots repeated")
 EOF
 done
 
-ov="$out/$mode/video_overview/seq_%04d.png"
-if [[ "${INSET:-1}" == 1 ]]; then
+ov="$out/$mode/video_$cam0/seq_%04d.png"
+if [[ "$inset" == 1 ]]; then
   # closeup at 1/3 width, bottom-right with a thin white border
   ffmpeg -y -loglevel error -framerate "$fps" -i "$ov" -framerate "$fps" -i "$out/$mode/video_closeup/seq_%04d.png" \
     -filter_complex "[1:v]scale=iw/3:-2,pad=iw+6:ih+6:3:3:white[ins];[0:v][ins]overlay=W-w-16:H-h-16[v]" \
-    -map "[v]" -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$out/$mode.mp4"
+    -map "[v]" -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$dest"
 else
   ffmpeg -y -loglevel error -framerate "$fps" -i "$ov" \
-    -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$out/$mode.mp4"
+    -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$dest"
 fi
-ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate:format=duration -of csv=p=0 "$out/$mode.mp4"
-echo "-> $out/$mode.mp4"
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate:format=duration -of csv=p=0 "$dest"
+echo "-> $dest"
