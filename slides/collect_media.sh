@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy the demo recordings and figures the deck uses from out/ into slides/media/ (git-ignored).
+# Copy the demo recordings and figures the deck uses from out/ into slides/media/ (committed with the deck).
 # Run after regenerating any demo video. Missing sources are reported, and the deck shows a
 # placeholder for them instead of a broken video.
 set -uo pipefail
