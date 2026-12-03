@@ -58,6 +58,9 @@ copy 02-mujoco-bevy/wall/wall.mp4             wall_bevy.mp4
 copy 04-gazebo-unreal/wall/unreal-wall.mp4    wall_unreal.mp4
 copy 05-isaac/wall/so101_wall.mp4             wall_isaac.mp4
 
+# Chapter 3: SO-101 x Mini Jenga, MuJoCo vs Gazebo-DART (just jenga)
+copy jenga_precarious/side_by_side.mp4        jenga_side_by_side.mp4
+
 # Chapter 6: same scene contract, three renderers; same renderer, two physics engines
 still sim2real/renderers_side_by_side.png             sim2real_renderers.jpg 2400
 still 04-gazebo-unreal/same_renderer_two_physics.png  unreal_two_physics.jpg 2000

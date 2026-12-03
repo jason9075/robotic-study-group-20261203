@@ -591,6 +591,27 @@ math { font-size: 1.15em; }
   </aside>
 </section>
 
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Bonus — Same Tower, Different Physics</div>
+  <h2>SO-101 × Mini Jenga: a tower that must fall</h2>
+  <div class="body col">
+    <div class="media grow"><video data-src="media/jenga_side_by_side.mp4" muted loop playsinline controls></video></div>
+    <div class="row" style="flex:0 0 auto; align-items:flex-start">
+      <table style="flex:1.2">
+        <tr><th></th><th class="num">drift before touch</th><th class="num">collapse at push</th><th class="num">fallen</th></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">1.0 mm</td><td class="num">37 mm</td><td class="num">9 / 15</td></tr>
+        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.15 mm</td><td class="num">36 mm</td><td class="num">9 / 15</td></tr>
+      </table>
+      <p class="small" style="flex:1; margin:0">Same 16-block tower, block size, mass, friction 0.4, poker and joint trajectory, dt 0.5 ms (<span class="mono">common/jenga_precarious.yaml</span>). Both engines agree it falls and when; they disagree on how: DART topples as a slab, MuJoCo crumbles.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    7 層 Mini Jenga，其中 5 層各先拿掉一塊；靜力上仍站得住（重心留 10 mm 餘裕）。撥桿把第 2 層中間那塊推出，上方四層只剩單側支撐，必倒。
+    兩個引擎讀同一份 yaml：尺寸、質量、摩擦、軌跡、timestep 全相同。何時倒一致（推約 36 mm），怎麼倒不同：DART 整片倒下，MuJoCo 散成一堆。
+    timestep 2 ms 時，MuJoCo 的軟接觸在單側支撐的積木上會顫動，碰到前塔已漂移約 11 mm；改 0.5 ms 後約 1 mm。DART 是硬接觸，沒有這個現象。
+    計算成本：20 s 模擬，MuJoCo 物理 12 s；Gazebo 含相機約 4 分鐘。DART 預設 Dantzig LCP 是精確解，接觸點多時很慢；36 塊完整塔（dt 2 ms）只有約 0.005 倍即時。PGS 快 20 倍，但塔在碰到前就自己倒了。
+  </aside>
+</section>
 
 <!-- ================================================================ CH4 -->
 <section class="slide" data-chapter="04 · Simulation Loop & Accuracy">
