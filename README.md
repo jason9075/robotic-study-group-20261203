@@ -189,7 +189,9 @@ From the repository root, run `just bevy wall`, `just unreal wall`, or `just isa
 
 ## Talk slides
 
-`slides/index.html` is the HTML deck for the talk. The demo recordings and
+`slides/index.html` is the HTML deck for the talk, published at
+<https://jason9075.github.io/robotic-study-group-20261203/> on every push to `main` that changes
+the deck or its media. The demo recordings and
 figures it embeds are committed in `slides/media/`, so a fresh clone plays them without running any
 engine. After re-recording a demo, refresh them from `out/` and commit the result:
 
