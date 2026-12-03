@@ -117,6 +117,19 @@ compare *csvs="":
     uv run tools/compare.py "${files[@]}" --labels "${labels[@]}" \
         -o {{out}}/compare/compare.png --md {{out}}/compare/summary.md
 
+#   cfg = common/jenga_precarious.yaml (default: a late-game tower that must fall when the arm
+#   pushes a block out), common/jenga.yaml, common/jenga_short.yaml. Both engines read the same
+#   file; outputs in out/<cfg stem>/. Re-compose only: just jenga-compose
+# SO-101 x Mini Jenga: same tower, same poke, MuJoCo vs Gazebo-DART side by side
+jenga cfg="common/jenga_precarious.yaml":
+    just mujoco jenga {{cfg}}
+    just gazebo jenga {{cfg}}
+    just jenga-compose {{cfg}}
+
+# compose out/<cfg stem>/{mujoco,gazebo} into side_by_side.mp4; extra args go to the tool (e.g. --slow 8 12 4)
+jenga-compose cfg="common/jenga_precarious.yaml" *args="--still 10":
+    JENGA_CONFIG={{cfg}} python3 tools/jenga_side_by_side.py {{args}}
+
 # download the sim2real dressing assets (YCB + Poly Haven) into assets/props/ (git-ignored, idempotent)
 props *args:
     uv run tools/fetch_props.py {{args}}

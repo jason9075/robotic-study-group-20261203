@@ -97,3 +97,17 @@ compare *csvs="":
 # kill any gz sim left over from this demo
 stop:
     -pkill -INT -f "[g]z sim.*so101_pick"
+
+# --- SO-101 x Mini Jenga (common/jenga*.yaml; compared with 01-mujoco by `just jenga`) -----------
+# cfg: see 01-mujoco/Justfile. Outputs go to out/<cfg file stem>/gazebo[_<solver>]/.
+# Default DART (ode detector + dantzig LCP) is slow with many stacked blocks: the 16-block
+# precarious tower takes a few minutes, the 36-block common/jenga.yaml ~1 h at 2 ms. solver=pgs is
+# ~20x faster, but its 12-layer tower falls over by itself before the poke.
+
+# headless Jenga run: out/<cfg stem>/gazebo/{blocks.csv,result.json,frames/,jenga_gazebo.mp4}
+jenga cfg="common/jenga_precarious.yaml" solver="" detector="":
+    JENGA_CONFIG={{cfg}} {{py}} scripts/jenga.py --solver "{{solver}}" --detector "{{detector}}"
+
+# Jenga in the gz sim window, looping (slow with the default solver: a live view, not real time)
+jenga-gui cfg="common/jenga_precarious.yaml" solver="":
+    JENGA_CONFIG={{cfg}} {{py}} scripts/jenga.py --gui --loop --solver "{{solver}}"

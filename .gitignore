@@ -17,3 +17,6 @@ assets/props/
 # Canonical source: .agents/AGENTS.md — tool-specific files are symlinks
 !.agents/
 !.agents/AGENTS.md
+# generated on every Jenga run by 03-gazebo/scripts/jenga.py
+03-gazebo/models/so101_jenga/
+03-gazebo/worlds/so101_jenga*.sdf
