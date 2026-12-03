@@ -1,0 +1,1534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robotics Simulation</title>
+<style>
+:root {
+  --bg: #ECEFF4;
+  --panel: #E5E9F0;
+  --panel-2: #D8DEE9;
+  --line: #C5CDDA;
+  --text: #2E3440;
+  --muted: #4C566A;
+  --physics: #C0673C;
+  --render: #5E81AC;
+  --state: #5B8A47;
+  --sensor: #956B8F;
+  --warn: #BF616A;
+  --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "Inter", "Noto Sans", "Noto Sans TC", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #D8DEE9; color: var(--text); font-family: var(--sans); overflow: hidden; }
+
+#viewport { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#deck { width: 1600px; height: 900px; position: relative; flex: none; transform-origin: center center; background: var(--bg); overflow: hidden; }
+
+.slide { position: absolute; inset: 0; padding: 64px 80px 72px; display: none; flex-direction: column; }
+.slide.active { display: flex; }
+.slide > aside.notes { display: none; }
+
+.kicker { font-family: var(--mono); font-size: 18px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; }
+h1 { font-size: 72px; line-height: 1.05; margin: 0 0 18px; letter-spacing: -.02em; }
+h2 { font-size: 48px; line-height: 1.1; margin: 0 0 28px; letter-spacing: -.01em; }
+h3 { font-size: 26px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+p, li { font-size: 26px; line-height: 1.45; }
+.small { font-size: 20px; color: var(--muted); }
+.tiny { font-size: 16px; color: var(--muted); }
+code, .mono { font-family: var(--mono); }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.body.row { flex-direction: row; }
+pre.diagram, table, .card, .steps, h2, h3, .demo-ctrl { flex-shrink: 0; }
+
+.row { display: flex; gap: 32px; min-height: 0; }
+.row > * { flex: 1; min-width: 0; }
+.col { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+.grow { flex: 1; min-height: 0; }
+
+.c-physics { color: var(--physics); }
+.c-render { color: var(--render); }
+.c-state { color: var(--state); }
+.c-sensor { color: var(--sensor); }
+.c-warn { color: var(--warn); }
+.c-muted { color: var(--muted); }
+
+table { border-collapse: collapse; width: 100%; font-size: 22px; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 18px; text-transform: uppercase; letter-spacing: .05em; }
+td.num, th.num { text-align: right; font-family: var(--mono); }
+td.c, th.c { text-align: center; }
+tr.hl td { background: rgba(94,129,172,.12); }
+
+
+pre.diagram { font-family: var(--mono); font-size: 21px; line-height: 1.35; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 26px; margin: 0; white-space: pre; overflow: hidden; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
+.card h3 { margin-bottom: 8px; }
+.pill { display: inline-block; font-family: var(--mono); font-size: 16px; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+
+.media { position: relative; background: #2E3440; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; min-height: 0; }
+.media video, .media img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.media .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 12px; font-size: 16px; font-family: var(--mono); color: #fff; background: linear-gradient(transparent, rgba(46,52,64,.85)); pointer-events: none; }
+.placeholder { border: 2px dashed #A3AEC0; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: 22px; padding: 20px; background: repeating-linear-gradient(45deg, #E5E9F0, #E5E9F0 14px, #DFE4EC 14px, #DFE4EC 28px); min-height: 0; }
+.placeholder b { color: var(--text); font-family: var(--mono); font-size: 16px; letter-spacing: .08em; margin-bottom: 8px; }
+
+.steps { display: flex; align-items: stretch; gap: 0; }
+.steps > div { flex: 1; background: var(--panel); border: 1px solid var(--line); padding: 16px 18px; font-size: 22px; position: relative; }
+.steps > div + div { margin-left: 26px; }
+.steps > div + div::before { content: "→"; position: absolute; left: -24px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 24px; }
+.steps > div .tiny { display: block; margin-top: 6px; font-size: 18px; }
+
+/* footer */
+#footer { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; font-family: var(--mono); font-size: 15px; color: var(--muted); pointer-events: none; z-index: 5; }
+#progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--render); transition: width .2s; z-index: 6; }
+
+/* title slide */
+.title-slide { justify-content: center; }
+.title-slide h1 { font-size: 84px; }
+.title-slide .sub { font-size: 34px; color: var(--muted); margin-bottom: 48px; }
+.legend { display: flex; gap: 28px; font-family: var(--mono); font-size: 20px; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: currentColor; margin-right: 8px; vertical-align: -1px; }
+
+/* chapter divider */
+.divider { justify-content: center; }
+.divider .num { font-family: var(--mono); font-size: 140px; color: var(--line); line-height: 1; }
+.divider h1 { font-size: 76px; }
+
+/* demos */
+.demo-ctrl { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 18px; }
+.demo-ctrl button, .demo-ctrl select { font: 600 18px var(--sans); background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.demo-ctrl button:hover { border-color: var(--render); }
+.demo-ctrl button:disabled { opacity: .4; cursor: default; border-color: var(--line); }
+.demo-ctrl label { color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.demo-ctrl input[type=range] { width: 260px; accent-color: var(--render); }
+canvas.sim { width: 100%; background: #F8F9FB; border: 1px solid var(--line); border-radius: 10px; display: block; }
+
+/* overview mode */
+#deck.overview .slide { display: none; }
+
+/* notes overlay */
+#notes-overlay { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: rgba(236,239,244,.97); border-top: 2px solid var(--render); box-shadow: 0 -6px 24px rgba(46,52,64,.15); padding: 16px 24px; font-size: 20px; line-height: 1.6; display: none; z-index: 20; font-family: var(--sans); white-space: pre-line; }
+#notes-overlay.show { display: block; }
+
+math { font-size: 1.15em; }
+#solver-steps .card { padding: 10px 16px; cursor: pointer; opacity: .7; }
+.sim-parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 26px; flex-shrink: 0; }
+.sim-parts .card { position: relative; display: flex; flex-direction: column; }
+.sim-parts .card h3 { color: inherit; font-size: 26px; margin: 10px 0 8px; }
+.sim-parts .card h3.c-physics { color: var(--physics); } .sim-parts .card h3.c-state { color: var(--state); }
+.sim-parts .card h3.c-render { color: var(--render); } .sim-parts .card h3.c-sensor { color: var(--sensor); }
+.sim-parts .card p { margin: 0; font-size: 22px; }
+.sim-parts .card { padding: 24px 22px 28px; }
+.sim-parts .card .pill { align-self: flex-start; }
+.sim-parts .card + .card::before { content: "→"; position: absolute; left: -24px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 30px; font-weight: 700; }
+.sim-loop { grid-column: 2 / 6; border: 2px dashed var(--muted); border-top: none; border-radius: 0 0 14px 14px; padding: 14px 16px 12px; margin-top: -14px; text-align: center; font-size: 22px; color: var(--muted); }
+#solver-steps .card.on { border-color: var(--physics); background: #F8F9FB; opacity: 1; }
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="deck">
+
+<!-- ================================================================ TITLE -->
+<section class="slide title-slide" data-chapter="">
+  <div class="kicker">Study Group · 2026-12-03</div>
+  <h1>Robotics Simulation:<br>Fundamentals, Architecture &amp; Engineering</h1>
+  <div class="sub">From Physics Engines to Hybrid Simulation</div>
+  <div class="legend">
+    <span class="c-physics">Physics</span>
+    <span class="c-render">Rendering</span>
+    <span class="c-state">Simulation State</span>
+    <span class="c-sensor">Sensor Data</span>
+  </div>
+  <p class="small" style="margin-top:56px">Common subject: SO-101 robotic arm · Focus: Simulation Engineering, not Robot Learning</p>
+  <aside class="notes">
+    主題：Simulation Engineering，不是 RL 教學。共同案例：SO-101 機械手臂。
+    配色：橘＝物理、藍＝渲染、綠＝模擬狀態、紫＝感測器資料。
+  </aside>
+</section>
+
+<!-- ================================================================ ROADMAP -->
+<section class="slide" data-chapter="Roadmap">
+  <div class="kicker">Roadmap</div>
+  <h2>Fundamentals → Architecture → Demos → Engineering</h2>
+  <div class="body">
+    <table>
+      <tr><th style="width:80px">#</th><th>Chapter</th></tr>
+      <tr><td class="mono">01</td><td>What is a Robotics Simulator?</td></tr>
+      <tr><td class="mono">02</td><td>Physics Engine Fundamentals</td></tr>
+      <tr><td class="mono">03</td><td>Rendering Engine Fundamentals</td></tr>
+      <tr><td class="mono">04</td><td>Simulation Loop &amp; Physics Accuracy</td></tr>
+      <tr class="hl"><td class="mono">05</td><td>Simulation Platforms &amp; Live Demos</td></tr>
+      <tr><td class="mono">06</td><td>Engineering Challenges in Hybrid Simulation</td></tr>
+      <tr><td class="mono">07</td><td>Conclusion &amp; Discussion</td></tr>
+    </table>
+  </div>
+  <aside class="notes">
+    1–4 章：理論基礎；第 2 章結尾有兩個原生平台 Demo（MuJoCo、Gazebo）。
+    第 5 章：其餘 Demo，驗證物理與渲染可以拆開、組合、替換。
+    第 6 章：自建模擬器踩過的坑。第 7 章：總結與討論。
+  </aside>
+</section>
+
+<!-- ================================================================ CH1 -->
+<section class="slide" data-chapter="01 · What is a Robotics Simulator?">
+  <div class="kicker">01 · What is a Robotics Simulator?</div>
+  <h2>A virtual world where your robot code runs as if it were real</h2>
+  <div class="body col" style="gap:22px">
+    <p style="margin:0">Describe the robot and its world once. The simulator then <b>computes</b> what happens next, step by step, and responds to whatever your code commands.</p>
+    <div class="sim-parts">
+      <div class="card"><span class="pill c-muted">input</span><h3>Model</h3>
+        <p class="small">What the robot and the world look like: shapes, mass, joints, motors, cameras</p></div>
+      <div class="card" style="border-color:var(--physics)"><span class="pill c-physics">1</span><h3 class="c-physics">Physics Engine</h3>
+        <p class="small">Computes how things move, fall and collide, one small time step at a time</p></div>
+      <div class="card" style="border-color:var(--state)"><span class="pill c-state">2</span><h3 class="c-state">World State</h3>
+        <p class="small">Where everything is right now: arm angles, object positions, contacts</p></div>
+      <div class="card" style="border-color:var(--render)"><span class="pill c-render">3</span><h3 class="c-render">Rendering &amp; Sensors</h3>
+        <p class="small">Turns the state into images for people and camera data for the robot</p></div>
+      <div class="card" style="border-color:var(--sensor)"><span class="pill c-sensor">4</span><h3 class="c-sensor">Controller</h3>
+        <p class="small">Your robot code: reads the sensors and sends motor commands</p></div>
+      <div class="sim-loop">↺ motor commands go back into the physics engine: the loop repeats every step</div>
+    </div>
+    <p class="small" style="margin:0">Animation replays a fixed path. A simulator <b>reacts</b>: if the gripper misses the cube, the cube stays on the table.</p>
+  </div>
+  <aside class="notes">
+    模擬器＝照物理規則運作的虛擬世界，機器人程式在裡面像在真實世界一樣跑。
+    輸入：模型（形狀、質量、關節、馬達、相機）。
+    迴圈：物理引擎算下一步 → 世界狀態 → 渲染與感測器 → 控制器下指令 → 回到物理引擎。
+    和動畫的差別：動畫是固定軌跡；模擬是算出來的，夾爪沒夾到，方塊就不會動。
+    重點：物理引擎和渲染可以拆開、替換。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="01 · What is a Robotics Simulator?">
+  <div class="kicker">01 · Landscape</div>
+  <h2>Platform vs. Engine vs. Graphics API</h2>
+  <div class="body col">
+    <table>
+      <tr><th>Platform</th><th class="c-physics">Physics Engine</th><th class="c-render">Rendering Engine</th><th>Graphics API</th></tr>
+      <tr><td>MuJoCo</td><td>MuJoCo</td><td>Built-in viewer</td><td class="mono">OpenGL</td></tr>
+      <tr><td>Gazebo Harmonic</td><td>DART <span class="c-muted">(plugin: Bullet, TPE)</span></td><td>Ogre2 <span class="c-muted">(plugin)</span></td><td class="mono">OpenGL</td></tr>
+      <tr><td>Isaac Sim</td><td>PhysX</td><td>Omniverse RTX</td><td class="mono">Vulkan / D3D12</td></tr>
+      <tr><td>Bevy <span class="c-muted">(game engine)</span></td><td class="c-muted">— (external)</td><td>Bevy renderer</td><td class="mono">wgpu → Vulkan / Metal / D3D12</td></tr>
+      <tr><td>Unreal Engine <span class="c-muted">(game engine)</span></td><td class="c-muted">Chaos (unused here)</td><td>Unreal renderer</td><td class="mono">Vulkan / D3D12</td></tr>
+    </table>
+    <p class="small">A <b>platform</b> bundles engines, asset formats, tooling and APIs. An <b>engine</b> solves one problem. A <b>graphics API</b> talks to the GPU. Today we swap the middle column independently.</p>
+  </div>
+  <aside class="notes">
+    平台：Isaac Sim、Gazebo。物理引擎：PhysX、DART。渲染引擎：RTX、Ogre2。Graphics API：Vulkan、OpenGL。
+    Gazebo 的物理與渲染本身是 plugin 架構，可以抽換 renderer。
+    Bevy、Unreal 是遊戲引擎，Demo 裡只用它們的 renderer。
+  </aside>
+</section>
+
+<!-- ================================================================ CH2 -->
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals" data-demo="ode">
+  <div class="kicker">02 · Physics Engine Fundamentals · Interactive</div>
+  <h2 style="margin-bottom:14px">ODE → discrete steps: same physics, different Δt</h2>
+  <div class="body col" style="gap:12px">
+    <div class="demo-ctrl">
+      <button data-ode="play">Pause</button>
+      <button data-ode="reset">Reset</button>
+      <button data-ode="step">Single Step</button>
+      <label>Left Δt <select data-ode="dtL"></select></label>
+      <label>Right Δt <select data-ode="dtR"></select></label>
+      <label><input type="checkbox" data-ode="trail" checked> Trajectory samples</label>
+      <span class="tiny">Semi-implicit Euler · discrete collision · e = 1 · physics independent of the 60 FPS render loop</span>
+    </div>
+    <div class="row grow">
+      <canvas class="sim" id="ode-l" width="1080" height="660"></canvas>
+      <canvas class="sim" id="ode-r" width="1080" height="660"></canvas>
+    </div>
+    <div class="row" style="flex:none">
+      <p class="small" style="margin:0"><math><mi>v</mi><mo>←</mo><mi>v</mi><mo>+</mo><mi>g</mi><mi>Δt</mi></math>, then <math><mi>x</mi><mo>←</mo><mi>x</mi><mo>+</mo><mi>v</mi><mi>Δt</mi></math>. Contact is only checked at the samples, so a large Δt lets the ball penetrate before it bounces, and the total energy drifts.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    物理定律是連續 ODE：dx/dt = v、dv/dt = F/m；電腦只能離散地一步步算，這裡用 semi-implicit Euler。
+    左右只差 Δt（1 ms vs. 100 ms），渲染都是 60 FPS，與物理頻率無關。
+    看三件事：軌跡點稀疏；碰撞只在取樣點檢查，球會穿進地面才反彈；彈性碰撞的總能量應守恆，右邊卻漂移。誤差都來自離散化。
+    可現場調 Δt、單步執行。
+    【HUD】KE 動能 ½mv²；PE 位能 mgy；E/E0 = 目前總能量 ÷ 初始總能量，理論上恆為 1。
+    【看能量不看動量】地面施加外力，球的動量會反轉；地球質量極大，幾乎不帶走能量，所以總能量是好的檢查指標。
+    【為什麼 e = 1】現實中 e &lt; 1（彈力球約 0.85–0.9、籃球約 0.75–0.85、黏土約 0）。選 e = 1 讓理論能量不變，畫面上的能量變化只可能是 Δt 的數值誤差。
+    【延伸】MuJoCo 等引擎不直接用 e，而是把接觸當成帶阻尼的軟彈簧（solref / solimp），反彈量取決於剛度、阻尼和 Δt。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals" data-demo="solver">
+  <div class="kicker">02 · Physics Engine Fundamentals · Interactive</div>
+  <h2 style="margin-bottom:14px">Inside one physics step: two blocks collide</h2>
+  <div class="body row" style="gap:28px">
+    <div class="col" style="flex:1.45; gap:12px">
+      <div class="demo-ctrl">
+        <button data-solver="prev">◀ Back</button>
+        <button data-solver="next">Next step ▶</button>
+        <button data-solver="play">Play</button>
+        <button data-solver="reset">Reset</button>
+        <label>Bounciness <select data-solver="e">
+          <option value="1" selected>Rubber · full bounce</option>
+          <option value="0.5">Half bounce</option>
+          <option value="0">Clay · no bounce</option>
+        </select></label>
+        <label>Block B <select data-solver="mb">
+          <option value="1" selected>Same weight as A</option>
+          <option value="3">3× heavier</option>
+        </select></label>
+      </div>
+      <canvas class="sim" id="solver-canvas" width="1100" height="560"></canvas>
+    </div>
+    <div class="col" id="solver-steps" style="flex:1; gap:8px"></div>
+  </div>
+  <aside class="notes">
+    一個 physics step 的六個步驟。情境：兩個方塊一維對撞，無摩擦、無旋轉。
+    (1) 狀態：位置與速度。(2) 預測：忽略碰撞算下一刻位置，兩個方塊重疊。(3) 碰撞偵測：找出接觸時刻與接觸點。
+    (4) 約束：不能穿透，依彈性分開。(5) 求解：找出滿足約束的推力，改寫速度。(6) 積分：用新速度推進到這一步結尾。
+    可切換黏土（不反彈）、B 較重，先讓大家猜結果。
+    【動量驗算】A：質量 1、速度 +2；B：速度 −2。推力 j 對 A、B 大小相等方向相反，總動量不變；e 只決定分離速度 = e × 接近速度（4 m/s）。
+    同重 e = 1：交換速度（A −2、B +2）。同重黏土：都停下，動能全損，動量仍為 0。
+    B 重 3 倍 e = 1：A −4、B 0（1·(−4) + 3·0 = −4 ✓）。B 重 3 倍黏土：共同速度 −1。
+    真實機械手臂是同一套流程：物體變成多個連桿，約束多了關節與摩擦，每秒跑數百到上千次。各引擎差最多的是 3–5 步。[R1][R2]
+  </aside>
+</section>
+
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals">
+  <div class="kicker">02 · When the Solver Breaks · MuJoCo + Bevy</div>
+  <h2 style="margin-bottom:18px">Two classic failure modes</h2>
+  <div class="body row" style="gap:28px">
+    <div class="col">
+      <div class="media grow"><video data-src="media/failure_explosion.mp4" muted loop playsinline controls></video><div class="cap">SO-101 pick task · sim time 5.0 → 10.5 s</div></div>
+      <div class="card" style="padding:14px 20px"><h3 class="c-warn" style="margin-bottom:6px">Articulation Explosion</h3>
+        <p class="small" style="margin:0"><b>Cause:</b> joint damping too stiff for the time step (explicit Euler, Δt = 5 ms).<br>
+        <b>Symptom:</b> moves normally, then small errors grow every step until the joints whip around and the numbers blow up.</p></div>
+    </div>
+    <div class="col">
+      <div class="media grow"><video data-src="media/failure_jitter.mp4" muted loop playsinline controls></video><div class="cap"><span style="color:#E8A27A">broken</span> vs. <span style="color:#9DB6D3">tuned</span> ragdoll · same table, same solver</div></div>
+      <div class="card" style="padding:14px 20px"><h3 class="c-warn" style="margin-bottom:6px">Ragdoll Jitter</h3>
+        <p class="small" style="margin:0"><b>Cause:</b> body parts overlap each other, joint limits are too tight to separate them, and the solver gets only 4 iterations.<br>
+        <b>Symptom:</b> it never comes to rest. The limbs buzz and the doll crawls across the table.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    兩段都是 MuJoCo 物理 + Bevy 渲染，參數在 common/failures.yaml。
+    【Articulation Explosion】只改一件事：致動器阻尼 kv 太硬，配上顯式 Euler、Δt = 5 ms。只有某些姿勢下連桿慣量變小才越過穩定界線，所以前幾秒正常；越過後誤差每步放大，關節亂甩、方塊被甩飛，直到加速度變成 NaN。影片最後停在爆掉前最後一個有限狀態。
+    MuJoCo 用關節角描述，連桿不會散開，爆炸表現為關節狂轉；PhysX 這類 maximal coordinates 引擎常見連桿飛散。
+    修法：implicitfast 積分器（隱式處理阻尼）、縮小 Δt 或 kv、加 force limit。
+    【Ragdoll Jitter】藍色正常：同一布偶的零件互不碰撞。橘色疊了三個錯：零件碰撞盒靜止時就重疊、關節限制太緊、接觸太硬，加上 solver 每步只有 4 次迭代。碰撞要推開、關節限制要拉回，每步都解不到一致，布偶一直抖還會爬。
+    修法：關掉布偶內部自碰撞（或讓碰撞形狀不重疊）、放寬關節限制、提高 solver 迭代次數。藍色在同一 solver 設定下靜止，問題在模型。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals">
+  <div class="kicker">02 · Physics Engine Landscape</div>
+  <h2>Well-known physics engines</h2>
+  <div class="body col" style="gap:16px">
+    <table style="font-size:21px">
+      <tr><th>Engine</th><th>Since</th><th>Maintainer · License</th><th>Compute Backend</th><th>Best known for</th></tr>
+      <tr><td style="white-space:nowrap"><b>PhysX 2–4</b></td><td class="mono">2004<br><span class="tiny" style="white-space:nowrap">Ageia era</span></td><td class="c-muted">Ageia → NVIDIA · free SDK; v4 <span style="white-space:nowrap">BSD-3</span></td><td>CPU · CUDA <span class="c-muted">(GPU rigid bodies from v3.4)</span></td><td>Mirror's Edge, Borderlands 2, PUBG</td></tr>
+      <tr><td><b>Bullet</b></td><td class="mono">~2005</td><td class="c-muted">Erwin Coumans · zlib</td><td class="c-muted">CPU</td><td>Games &amp; film VFX, Blender; PyBullet for early sim-to-real RL</td></tr>
+      <tr><td><b>Drake</b></td><td class="mono">2005</td><td class="c-muted">Toyota Research Institute · <span style="white-space:nowrap">BSD-3</span></td><td class="c-muted">CPU</td><td>Model-based manipulation</td></tr>
+      <tr><td><b>DART</b></td><td class="mono">~2011</td><td class="c-muted">Open-source community · <span style="white-space:nowrap">BSD-2</span></td><td class="c-muted">CPU</td><td>Gazebo Sim default, legged robots</td></tr>
+      <tr><td><b>MuJoCo</b></td><td class="mono">2012</td><td class="c-muted">Google DeepMind · <span style="white-space:nowrap">Apache-2.0</span></td><td>CPU · GPU via MJX, MuJoCo Warp</td><td>RL &amp; control research</td></tr>
+      <tr><td><b>PhysX 5</b></td><td class="mono">2019<br><span class="tiny" style="white-space:nowrap">open 2022</span></td><td class="c-muted">NVIDIA · <span style="white-space:nowrap">BSD-3</span></td><td>CPU · CUDA</td><td>Isaac Sim / Isaac Lab, Omniverse, digital twins</td></tr>
+      <tr><td style="white-space:nowrap"><b>Genesis World</b></td><td class="mono">2024</td><td class="c-muted">Genesis AI / Community · <span style="white-space:nowrap">Apache-2.0</span></td><td>CPU · GPU</td><td>Embodied AI, multiphysics, parallel robot learning</td></tr>
+      <tr><td><b>Newton</b></td><td class="mono">2025</td><td class="c-muted">NVIDIA, DeepMind, Disney · <span style="white-space:nowrap">Apache-2.0</span></td><td>GPU (Warp / CUDA)</td><td>Next-gen GPU robot learning</td></tr>
+    </table>
+  </div>
+  <aside class="notes">
+    【PhysX 2–4】遊戲時代。前身是瑞士 NovodeX（約 2002），2004 年 Ageia 收購改名 PhysX（表上的 2004 是 Ageia 時期的起點），2008 年 NVIDIA 收購。長年是 Unity 與 Unreal Engine 4 的物理引擎（UE5 改用自家 Chaos），大量遊戲採用。3.4（2017）起剛體可整個在 GPU 上跑；PhysX 4（2018）以 BSD-3 開源，並加強機器人手臂的支援。取捨是速度與穩定優先於精確。
+    【Bullet】Erwin Coumans 的開源遊戲物理引擎，zlib 授權，用於遊戲、電影特效、Blender。PyBullet（2016–）帶動早期 sim-to-real RL（如四足行走）。近年開發放緩，RL 社群多轉向 MuJoCo、Isaac。
+    【Drake】2005 年起由 MIT Russ Tedrake 團隊開發，現由 Toyota Research Institute 支援。不只是物理引擎，而是完整的 model-based 工具箱：建模、最佳化、規劃、控制。接觸模型把接觸當成一塊面而非幾個點，夾取、手中滑動的力更真實。正確性優先於速度，適合 manipulation 研究。
+    【DART】Dynamic Animation and Robotics Toolkit，Georgia Tech 出身的學術引擎。用關節角描述機器人，並開放各種動力學量給控制器使用，適合人形與腿式機器人研究。Gazebo Sim（新版 Gazebo）的預設引擎，Gazebo Demo 使用；Gazebo Classic 預設是 ODE。
+    【MuJoCo】Emo Todorov 2012 年開發；2021 年 DeepMind 收購，2022 年開源。用關節角描述機器人，關節不會斷開；接觸是「軟」的，穩定、快、結果平滑，是 RL 與控制研究主流。GPU 版本：MJX、MuJoCo Warp。代價：允許些微穿透，接觸參數要懂才調得好。
+    【PhysX 5】2019 年首次公布，2022 年 11 月正式開源。發展重心從遊戲轉向 Robotics、Omniverse、Digital Twin 與工業模擬。整個模擬可放在 GPU 上跑，Isaac Lab 一張卡上千個環境；也能模擬軟體、布料、流體。Isaac Sim Demo 使用。
+    【Genesis World】2024 年 12 月開源的 Python 模擬平台，學界多個團隊合作，現由 Genesis AI 與社群維護。一個平台模擬剛體、布料、液體、軟體等多種物理，CPU 與 GPU 都能跑，主打大量平行的 embodied AI 與機器人學習。很新，功能仍在快速變動。
+    【Newton】2025 年 GTC 由 NVIDIA、Google DeepMind、Disney Research 發表，Linux Foundation 下開源，建在 NVIDIA Warp 上，GPU 加速、可微分。底層可以換不同的物理演算法，其中一個就是 MuJoCo。Disney 用於娛樂機器人，Isaac Lab 整合中。很新，API 仍在變動。
+    【怎麼選】大量平行 RL：PhysX 5 / Isaac Lab、MuJoCo、Genesis、Newton。精確接觸力：Drake、MuJoCo。ROS 生態：Gazebo Sim + DART。遊戲與動畫：Bullet、PhysX。ODE 已少用於新專案，不列。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals">
+  <div class="kicker">Demo 01 · <span class="c-physics">MuJoCo</span> + <span class="c-render">Built-in Viewer</span></div>
+  <h2>MuJoCo Native</h2>
+  <div class="body row">
+    <div class="media" style="flex:2.2"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">out/01-mujoco/so101_pick.mp4</div></div>
+    <div class="col">
+      <div class="card"><h3>What to notice</h3><p class="small" style="margin:0">Physics and viewer in one process. Minimal visuals, fast and easy to set up.</p></div>
+      <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.0 mm</span> (tolerance 10 mm)</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    MuJoCo 原生 viewer：物理與畫面在同一個 process，最輕量。現場直接開 viewer；出問題就播錄影。
+    方塊最終位置誤差 0.0 mm（headless 驗證，見 out/compare/summary.md）。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals">
+  <div class="kicker">Demo 02 · <span class="c-physics">DART</span> + <span class="c-render">Ogre2</span></div>
+  <h2>Gazebo Harmonic</h2>
+  <div class="body row">
+    <div class="media" style="flex:2.2"><video data-src="media/d02_gazebo.mp4" muted loop playsinline controls></video><div class="cap">out/03-gazebo/so101_pick_gazebo.mp4</div></div>
+    <div class="col">
+      <div class="card"><h3>What to notice</h3><p class="small" style="margin:0">Physics and rendering are separate plugins inside one platform, connected by gz-transport.</p></div>
+      <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.4 mm</span></p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    Gazebo Harmonic：DART 物理 + Ogre2 渲染。物理與渲染是兩個 plugin，平台本身就是解耦設計。
+    同一條軌跡，MuJoCo 與 DART 都把方塊放到目標；DART 最終誤差 0.4 mm。
+  </aside>
+</section>
+
+<!-- ================================================================ CH3 -->
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Rendering Engine Fundamentals</div>
+  <h2>From simulation state to pixels</h2>
+  <div class="body row">
+<pre class="diagram">  Robotics Simulator
+          │
+  <span class="c-render">Rendering Engine</span>
+  (Bevy / Unreal / RTX)
+          │
+  Graphics Abstraction <span class="c-muted">(optional)</span>
+  (wgpu)
+          │
+  Graphics API
+  (Vulkan / Metal / Direct3D / OpenGL)
+          │
+         GPU</pre>
+<pre class="diagram">  3D Geometry + <span class="c-state">poses from physics</span>
+        ↓
+  Model / View / Projection
+        ↓
+  Vertex Processing
+        ↓
+  Rasterization
+        ↓
+  Fragment Shading  (materials, lights)
+        ↓
+  Post-processing   (tone map, TAA)
+        ↓
+  <span class="c-sensor">Camera Image</span></pre>
+  </div>
+  <aside class="notes">
+    層次：模擬器 → 渲染引擎 →（wgpu 等抽象層）→ Vulkan / Metal / D3D → GPU。Bevy Demo 走 Bevy → wgpu → Vulkan。
+    光柵化 pipeline：唯一來自物理的輸入是每個物體的 pose（綠色），其餘都是渲染自己的資料。[R3]
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Rendering for Robotics</div>
+  <h2>The renderer also produces the robot's observations</h2>
+  <div class="body col">
+    <div class="media grow"><img data-src="media/sim2real_renderers.jpg" alt="Three renderers, same scene contract"></div>
+    <div class="row" style="flex:none">
+      <p class="small" style="margin:0">Same camera, same scene contract, same trajectory at t = 8.2 s — <span class="c-render">Bevy (wgpu raster)</span>, <span class="c-render">Unreal 5.8 (Lumen)</span>, <span class="c-render">Isaac Sim (RTX)</span>. Arm poses come from each demo's own physics engine.</p>
+      <p class="small" style="margin:0">Robot observations: <span class="c-sensor">RGB · Depth · Segmentation · Surface Normal</span>, plus camera intrinsics / extrinsics and image noise.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    對機器人而言 renderer 也是感測器：RGB、深度、分割、法向量，以及相機內外參與雜訊模擬。
+    圖：同一 webcam 視角、同一場景描述（common/scene.yaml）、同一條軌跡，三個 renderer 的輸出。物理狀態幾乎相同，外觀差很多。
+    Wireframe / Basic / PBR / Ray tracing 四格比較，可用 MuJoCo 原生畫面（Demo 01）補 Basic shading。
+  </aside>
+</section>
+
+<!-- ================================================================ CH4 -->
+<section class="slide" data-chapter="04 · Simulation Loop & Accuracy">
+  <div class="kicker">04 · Simulation Loop — Coupled vs. Decoupled</div>
+  <h2>Who waits for whom?</h2>
+  <div class="body row">
+    <div class="col">
+<pre class="diagram"><b>Coupled</b>
+  Read Control Input
+          ↓
+    <span class="c-physics">Physics Step</span>
+          ↓
+    <span class="c-sensor">Update Sensors</span>
+          ↓
+    <span class="c-render">Render Frame</span>   ← slow render
+          ↓                blocks physics
+        Repeat</pre>
+<pre class="diagram"><b>Decoupled</b>
+        <span class="c-physics">Physics Loop</span>
+             │
+       <span class="c-state">State Snapshot</span>
+      ┌──────┴──────┐
+      ▼             ▼
+  <span class="c-render">Rendering</span>      <span class="c-sensor">Sensors</span>
+    Loop        Pipeline</pre>
+    </div>
+    <div class="col">
+      <table>
+        <tr><th>Component</th><th class="num">Example rate</th></tr>
+        <tr><td class="c-physics">Physics</td><td class="num">1,000 Hz</td></tr>
+        <tr><td>Robot Controller</td><td class="num">100 Hz</td></tr>
+        <tr><td class="c-state">State Publishing</td><td class="num">100 Hz</td></tr>
+        <tr><td class="c-render">Rendering</td><td class="num">60 Hz</td></tr>
+        <tr><td class="c-sensor">RGB Camera</td><td class="num">30 Hz</td></tr>
+      </table>
+      <p class="tiny" style="margin:0">Illustrative rates, not SO-101 hardware specs. All five demos today use a 2 ms (500 Hz) physics step.</p>
+      <div class="card">
+        <p style="margin:0 0 6px"><b>Fixed timestep</b> — Δt never follows the render FPS.</p>
+        <p style="margin:0"><b>Real-Time Factor</b> <math><mi>RTF</mi><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>t</mi><mtext>sim</mtext></msub></mrow><mrow><mi>Δ</mi><msub><mi>t</mi><mtext>wall</mtext></msub></mrow></mfrac></math> — if the machine is too slow, RTF drops; Δt stays.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    Coupled：物理、感測、渲染在同一迴圈依序執行，渲染慢就拖住物理。
+    Decoupled：物理自己推進，渲染讀已完成的狀態快照。
+    右表頻率是示意值，不是 SO-101 規格。
+    Fixed timestep：物理 Δt 不隨 FPS 改變。RTF：模擬時間對真實時間的比例。
+    算不動時應讓 RTF 下降，不要放大 Δt 追真實時間，否則產生數值誤差。[Fiedler, Fix Your Timestep!]
+  </aside>
+</section>
+
+<section class="slide" data-chapter="04 · Simulation Loop & Accuracy">
+  <div class="kicker">04 · Engineering Patterns &amp; Validation</div>
+  <h2>Good architecture is not accurate physics</h2>
+  <div class="body row">
+    <div class="col">
+      <h3>Keep rendering from blocking physics</h3>
+      <table>
+        <tr><th>Pattern</th><th>Purpose</th></tr>
+        <tr><td>Multi-thread / Multi-process</td><td>Separate execution contexts</td></tr>
+        <tr><td>Producer–Consumer</td><td><span class="c-physics">Physics</span> produces, <span class="c-render">renderer</span> consumes</td></tr>
+        <tr><td>Double / Triple Buffering</td><td>Swap complete world states safely</td></tr>
+        <tr><td>Backpressure</td><td>Slow renderer skips stale snapshots</td></tr>
+        <tr><td>Interpolation</td><td>Smooth frames across rates</td></tr>
+      </table>
+      <p class="tiny" style="margin:0">Interactive viewer: skip stale states. Robot learning with strict observation–action pairing: lockstep.</p>
+    </div>
+    <div class="col">
+      <h3>Then validate the physics itself</h3>
+      <table>
+        <tr><th>Concept</th><th>Controls</th></tr>
+        <tr><td>Fixed Timestep &amp; Substeps</td><td>Integration error</td></tr>
+        <tr><td>Integrator choice</td><td>Accuracy vs. cost</td></tr>
+        <tr><td>Solver Iterations</td><td>Constraint convergence</td></tr>
+        <tr><td>Numerical Stability</td><td>Oscillation, divergence</td></tr>
+        <tr><td>Determinism</td><td>Reproducibility</td></tr>
+        <tr><td>System Identification</td><td>Calibrate to the real robot</td></tr>
+      </table>
+      <p class="tiny" style="margin:0">SO-101 checks: joint step response, trajectory tracking error, actuator latency, gripper friction.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    左：用架構避免渲染阻塞物理。互動 viewer 可跳過過期狀態；Robot Learning 需要嚴格的 observation–action 對應時要 lockstep。
+    右：架構好不代表物理準。Fixed timestep、積分器、solver 迭代、穩定性、可重現性，最後要用實機數據做 system identification。
+    例：同一台 Husky 在三個引擎原地轉向，結果差很多，沒有實機數據無法判斷誰對。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="04 · Simulation Loop & Accuracy" data-demo="loop">
+  <div class="kicker">04 · Interactive — Rendering Bottleneck</div>
+  <h2 style="margin-bottom:14px">Same 1 ms physics, two execution architectures</h2>
+  <div class="body col" style="gap:12px">
+    <div class="demo-ctrl">
+      <button data-loop="play">Pause</button>
+      <button data-loop="reset">Reset</button>
+      <label>Rendering workload <input type="range" data-loop="work" min="0" max="120" step="1" value="0"> <span class="mono" data-loop="workv">0 ms</span></label>
+      <span class="tiny">Workload = synthetic busy-wait per frame. Both run in Web Workers with identical initial conditions.</span>
+    </div>
+    <div class="row grow">
+      <div class="col"><canvas class="sim" id="loop-a" width="1080" height="620"></canvas></div>
+      <div class="col"><canvas class="sim" id="loop-b" width="1080" height="620"></canvas></div>
+    </div>
+    <p class="tiny" style="margin:0"><b>A · Coupled:</b> one worker runs 16 physics steps, then the render workload, then repeats (no catch-up). <b>B · Decoupled:</b> a physics worker paced to wall time publishes snapshots; a separate render worker draws the latest one and skips stale ones.</p>
+  </div>
+  <aside class="notes">
+    兩邊同樣 1 ms fixed timestep、同樣初始條件，只差執行架構。A coupled：一個 worker 依序做物理和渲染。B decoupled：物理、渲染各一個 worker，用 snapshot 交換。
+    拉高 Rendering workload（人為 busy-wait）：A 的 physics steps/sec 與 RTF 一起掉，像慢動作；B 維持約 1000 steps/s、RTF ≈ 1，只有 FPS 下降。
+    重點：慢 renderer 只該降低視覺輸出，不該改變物理。Δt 相同，差異不是積分誤差。
+  </aside>
+</section>
+
+<!-- ================================================================ CH5 -->
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">05 · Simulation Platforms &amp; Live Demos</div>
+  <h2>One arm, three physics engines, five renderers</h2>
+  <div class="body row">
+    <div class="col" style="flex:1.4">
+      <table>
+        <tr><th>Demo</th><th class="c-physics">Physics</th><th class="c-render">Rendering</th><th>Purpose</th></tr>
+        <tr><td>01 MuJoCo Native</td><td>MuJoCo 4.0.1</td><td>Built-in Viewer</td><td class="c-muted">Lightweight robotics simulation (Ch 2)</td></tr>
+        <tr><td>02 Gazebo Harmonic</td><td>DART</td><td>Ogre2</td><td class="c-muted">Native robotics simulation (Ch 2)</td></tr>
+        <tr><td>03 Gazebo + Unreal</td><td>DART</td><td>Unreal Engine 5.8</td><td class="c-muted">Hybrid rendering, asset correspondence</td></tr>
+        <tr><td>04 Isaac Sim</td><td>PhysX (TGS)</td><td>Omniverse RTX</td><td class="c-muted">Integrated high-fidelity platform</td></tr>
+        <tr><td>05 MuJoCo + Bevy</td><td>MuJoCo 4.0.1</td><td>Bevy 0.20.1</td><td class="c-muted">Renderer replacement, unchanged physics</td></tr>
+      </table>
+      <p class="small">Task: pick a cube and place it on the green target. Shared trajectory, physics step 2 ms (500 Hz), every run logs a CSV.</p>
+    </div>
+<pre class="diagram" style="flex:.75">MuJoCo Physics
+  ├── Built-in Viewer  [01]
+  └── Bevy Renderer    [05]
+
+DART (Gazebo Harmonic)
+  ├── Ogre2            [02]
+  └── Unreal Engine    [03]
+
+PhysX
+  └── Omniverse RTX    [04]</pre>
+  </div>
+  <aside class="notes">
+    五組 Demo：同一支 SO-101、同一條軌跡（common/trajectory.yaml）、物理步長 2 ms。
+    樹狀圖：Demo 03 重用 Demo 02 的物理，Demo 05 重用 Demo 01 的物理。Demo 01、02 在第 2 章展示。
+    投影片以名稱稱呼 Demo，和 repo 資料夾編號（01-mujoco … 05-isaac）不同。
+  </aside>
+</section>
+
+
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">Demo 03 · <span class="c-physics">DART</span> → UDP → <span class="c-render">Unreal Engine 5.8</span></div>
+  <h2>Gazebo + Unreal — hybrid rendering</h2>
+  <div class="body col">
+    <div class="row grow">
+      <div class="media" style="flex:1.25"><video data-src="media/d03_unreal_matched.mp4" muted loop playsinline controls></video><div class="cap">scene = matched</div></div>
+      <div class="col">
+        <div class="card"><h3>Pipeline</h3><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws. Unit and axis conversion happen at the renderer boundary.</p></div>
+        <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.3 mm</span></p></div>
+      </div>
+    </div>
+    <div class="media" style="height:250px; flex:none"><video data-src="media/d03_unreal_modes.mp4" muted loop playsinline controls></video><div class="cap">matched · render-only (visible, not touchable) · physics-only (touchable, not visible)</div></div>
+  </div>
+  <aside class="notes">
+    物理是 Gazebo 的 DART，畫面交給 Unreal。Gazebo 以 UDP 送出每個 link 的 pose（link-pose-v1），Unreal 只負責畫。座標與單位在 Unreal 邊界轉換（公尺 → 公分、右手 → 左手）。
+    下方三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有，看得到、夾不起來；physics-only 只有 Gazebo 有，夾得起來、看不到。這就是 asset correspondence 問題。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">Demo 04 · <span class="c-physics">PhysX (TGS)</span> + <span class="c-render">Omniverse RTX</span></div>
+  <h2>Isaac Sim — integrated platform</h2>
+  <div class="body row">
+    <div class="media" style="flex:1.6"><video data-src="media/d04_isaac.mp4" muted loop playsinline controls></video><div class="cap">out/05-isaac/so101_pick.mp4</div></div>
+    <div class="col">
+      <div class="media grow"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline controls></video><div class="cap">sim2real dressing, webcam view</div></div>
+      <div class="card"><p class="small" style="margin:0">PhysX and RTX share one USD stage. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，整合式架構的代表。不需自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
+    現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">Demo 05 · <span class="c-physics">MuJoCo</span> → UDP → <span class="c-render">Bevy 0.20.1 (wgpu)</span></div>
+  <h2>MuJoCo + Bevy — renderer replacement</h2>
+  <div class="body row">
+    <div class="media" style="flex:1.6"><video data-src="media/d05_bevy.mp4" muted loop playsinline controls></video><div class="cap">out/02-mujoco-bevy/demo.mp4</div></div>
+    <div class="col">
+      <div class="media grow"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">same physics: Demo 01</div></div>
+      <div class="card"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses. Rust → wgpu → Vulkan.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    物理與 Demo 01 相同（右上重播 Demo 01），只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    路線：Rust → wgpu → Vulkan，也是自建模擬器最後採用的方向。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">05 · Same Physics, Different Renderers — and the reverse</div>
+  <h2>Swap one side, measure the other</h2>
+  <div class="body row">
+    <div class="col" style="flex:1.2">
+      <div class="media grow"><img data-src="media/unreal_two_physics.jpg" alt="Same Unreal renderer, two physics sources"></div>
+      <p class="tiny" style="margin:0">Same Unreal renderer fed by two physics sources at t ≈ 8.2 s: Gazebo DART (left), MuJoCo (right).</p>
+    </div>
+    <div class="col">
+      <table>
+        <tr><th>Run</th><th class="num">xy err</th><th class="num">arm RMS</th></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">0.0 mm</td><td class="num">0.0076 rad</td></tr>
+        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.4 mm</td><td class="num">0.00003 rad</td></tr>
+        <tr><td>DART → <span class="c-render">Unreal</span></td><td class="num">0.3 mm</td><td class="num">0.00000 rad</td></tr>
+        <tr><td class="c-physics">Isaac PhysX</td><td class="num">0.4 mm</td><td class="num">0.0074 rad</td></tr>
+      </table>
+      <p class="tiny" style="margin:0">Measured locally (headless runs, <span class="mono">out/compare/summary.md</span>). Arm RMS = joint tracking error over 5 arm joints. MuJoCo and PhysX use PD position servos; Gazebo uses a velocity servo.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    同一個 Unreal renderer 餵兩種物理（DART、MuJoCo），畫面幾乎一樣，因為渲染只看 pose。
+    右表實測：四種組合都把方塊放到目標 1 mm 內。關節追蹤誤差的差異來自伺服模式（PD position servo vs. velocity servo），與 renderer 無關。
+    DART → Unreal 與 DART 本身幾乎一樣：換 renderer 沒改到物理。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">05 · Bonus — Contact-rich Scene</div>
+  <h2>Arm vs. block wall</h2>
+  <div class="body col">
+    <div class="row grow">
+      <div class="media"><video data-src="media/wall_bevy.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo → Bevy</div></div>
+      <div class="media"><video data-src="media/wall_unreal.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo → Unreal</div></div>
+      <div class="media"><video data-src="media/wall_isaac.mp4" muted loop playsinline controls></video><div class="cap">Isaac PhysX + RTX</div></div>
+    </div>
+    <p class="small" style="margin:0">Twelve blocks, four columns, three layers (<span class="mono">common/wall.yaml</span>). Bevy and Unreal receive every block pose from MuJoCo; Isaac simulates the same layout and joint trajectory with PhysX — so the falling pattern differs.</p>
+  </div>
+  <aside class="notes">
+    手臂掃過 12 塊積木牆。左邊兩個 renderer 用同一份 MuJoCo 物理，倒塌方式完全相同；右邊 Isaac 用 PhysX，同樣初始條件與軌跡，倒法不同。
+    接觸豐富的場景會放大物理引擎的差異。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="05 · Platforms & Live Demos">
+  <div class="kicker">05 · Bonus — Same Robot, Different Physics</div>
+  <h2>Husky A300 skid-steer: where the engines disagree</h2>
+  <div class="body row">
+    <div class="col" style="flex:1.25">
+      <div class="media grow"><img data-src="media/compare_husky.jpg" alt="Husky path, heading and wheel rates"></div>
+    </div>
+    <div class="col">
+      <table>
+        <tr><th>Flat ground</th><th class="num">straight end x</th><th class="num">final yaw</th></tr>
+        <tr><td class="c-physics">DART</td><td class="num">1.467 m</td><td class="num">37.67°</td></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">1.463 m</td><td class="num">23.47°</td></tr>
+        <tr><td class="c-physics">PhysX</td><td class="num">1.465 m</td><td class="num">48.77°</td></tr>
+      </table>
+      <p class="small" style="margin:0">Straight driving agrees within 4 mm. Turning on the spot needs longitudinal grip and lateral slip at once — the contact solvers diverge by 25°.</p>
+      <p class="tiny" style="margin:0">Measured locally, <span class="mono">husky-outdoor</span> branch. No real-robot measurement: we cannot say which one is right.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    同一份 Clearpath Husky A300 URDF、同一組輪速指令、三個物理引擎：直線終點差不到 4 mm，原地轉向後航向差 25 度。
+    原地轉向同時需要縱向抓地與側向滑移，是各家 contact / friction 模型差最多的地方。
+    沒有實機數據，無法判斷誰對；需要 system identification。
+  </aside>
+</section>
+
+<!-- ================================================================ CH6 -->
+<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
+  <div class="kicker">06 · Lessons from Building a Camera-based Vehicle Simulator</div>
+  <h2>The journey: pick two of three</h2>
+  <div class="body col">
+    <table>
+      <tr><th>Stage</th><th class="c">Accessibility</th><th class="c">Visual Fidelity</th><th class="c">Physical Consistency</th><th>Why we moved on</th></tr>
+      <tr><td>Isaac Sim</td><td class="c c-warn">✗</td><td class="c c-state">✓</td><td class="c c-state">✓</td><td>Teammates' machines could not run it</td></tr>
+      <tr><td>Gazebo + Godot</td><td class="c c-state">✓</td><td class="c c-warn">✗</td><td class="c c-state">✓</td><td>Visuals too poor for camera-based perception</td></tr>
+      <tr><td>Gazebo + Unreal</td><td class="c c-state">✓</td><td class="c c-state">✓</td><td class="c c-warn">✗</td><td>Unreal assets had no physics Gazebo could use</td></tr>
+      <tr class="hl"><td>Custom Physics + Vulkan</td><td class="c c-state">✓</td><td class="c c-state">✓</td><td class="c c-state">✓</td><td>Paid for with very high development cost</td></tr>
+    </table>
+    <p class="small">Each transition satisfied two of the three goals. The last one bought all three with engineering effort.</p>
+    <div class="row" style="flex:none">
+      <div class="card"><p class="small" style="margin:0">Project background: a camera-based vehicle perception project. Diagrams below use a <b>Clearpath Husky</b> as the stand-in vehicle.</p></div>
+      <div class="card"><p class="small" style="margin:0">All incidents and numbers in this chapter are <b>from the original project</b>, not Husky measurements.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    個人經驗，每一步都只能三選二：
+    1. Isaac Sim：畫面與物理都好，但團隊電腦跑不動。
+    2. Gazebo + Godot：大家都能跑，但畫面不足以支撐相機感知。
+    3. Gazebo 物理 + Unreal 渲染：畫面好了，但 Unreal 資產沒有 Gazebo 能用的物理表示。
+    4. 自寫物理 + Vulkan 渲染：用大量工程成本換三者兼顧。
+    （原專案只說是 camera-based vehicle perception，不展示原始載具；示意圖用 Husky。）
+  </aside>
+</section>
+
+<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
+  <div class="kicker">06 · The Breaking Point</div>
+  <h2>Assets without physics</h2>
+  <div class="body row">
+    <div class="col">
+<pre class="diagram" style="font-size:19px"><span class="c-render">Unreal World (Visual)</span>     <span class="c-physics">Gazebo World (Physics)</span>
+  hills, rocks, trees         flat plane only
+          │                          │
+   Husky drives here  ─────▶  Husky floats /
+                              passes through rocks</pre>
+      <table>
+        <tr><th>Option</th><th>Cost</th></tr>
+        <tr><td>Export Unreal geometry as Gazebo collision</td><td>Another asset pipeline to maintain</td></tr>
+        <tr class="hl"><td>Let Unreal own collision</td><td>State authority split across two engines</td></tr>
+      </table>
+      <p class="tiny" style="margin:0">The original project chose the second: Gazebo kept only the vehicle and a small start pad; target state and collision events came back from Unreal with session / epoch / sequence ids. The codebase then carried two authority models.</p>
+    </div>
+    <div class="col">
+      <div class="media grow"><video data-src="media/husky_offset.mp4" muted loop playsinline controls></video><div class="cap">Reproduced in this repo: aligned vs. render offset 0.96 m</div></div>
+      <div class="media grow"><video data-src="media/husky_unreal_mismatch.mp4" muted loop playsinline controls></video><div class="cap">Unreal, HUSKY_FIELD=mismatch: drives through the drum</div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    本章核心。Unreal 場景有坡、石頭、樹，但都只是視覺資產；Gazebo 只有一個平面。地面車持續接觸地形，對不上立刻看得出來：車浮在坡上或穿過石頭。
+    兩條路：把 Unreal 幾何匯出成 Gazebo collision（多一條資產管線），或讓 Unreal 擁有碰撞判定（authority 拆兩邊）。原專案選後者，同一套程式因此有兩種 authority 模型（Godot 路徑仍由 Gazebo 擁有碰撞）。
+    右邊兩段是在本 repo 用 Husky 重現的同類問題，不是原專案畫面：交通錐的 collider 在車道旁，renderer 卻畫在車道中央，車直接穿過。兩種模式的 run.csv 逐位元組相同，差異只在渲染端。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
+  <div class="kicker">06 · What Else Broke</div>
+  <h2>Every seam needs a contract</h2>
+  <div class="body col">
+    <table>
+      <tr><th style="width:22%">Challenge</th><th>What happened (from the original project)</th></tr>
+      <tr><td class="c-state">Temporal Synchronization</td><td>Old frames were paired with newer poses. After switching to atomic, pose-paired frames, the same seed went from a <span class="mono">3.205 m</span> miss to a <span class="mono">0.137 m</span> hit.</td></tr>
+      <tr><td class="c-render">Silent Stale Renderer</td><td>The renderer froze but kept rewriting its output file. <span class="mono">900</span> training images held only <span class="mono">33</span> unique frames; three detector retrains failed.</td></tr>
+      <tr><td class="c-physics">Geometry Consistency</td><td>The physics collider and the rendered target had different sizes, so physical contact, visual contact and scoring disagreed.</td></tr>
+      <tr><td class="c-sensor">Coordinate Transformation</td><td>One ENU/FLU truth had to become Godot <span class="mono">(E, U, −N)</span> metres and Unreal <span class="mono">(E, −N, U)</span> centimetres.</td></tr>
+    </table>
+  </div>
+  <aside class="notes">
+    原專案的真實事件：
+    (1) 時間同步：舊影格配新姿態，guidance 反推出錯的目標方向。改成 pose 與影格成對、原子發布後，同一個 seed 從偏離 3.2 公尺變成 0.14 公尺命中。
+    (2) Renderer 靜默凍結：只鎖第一個 UDP 來源，上游重啟後畫面凍住，但檔案時間戳照常更新；900 張訓練圖只有 33 張不同，detector 重訓三次失敗。
+    (3) 物理碰撞體與畫面目標尺寸不同，三種判定互相矛盾。
+    (4) 同一份 ENU 真值要轉成兩種 renderer 的座標系與單位。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
+  <div class="kicker">06 · Resolution</div>
+  <h2>Single Source of Truth</h2>
+  <div class="body row">
+<pre class="diagram" style="flex:.8">     OpenUSD Stage  (Authoring)
+              │
+        Runtime Scene
+              │
+       ┌──────┴──────┐
+       ▼             ▼
+  <span class="c-physics">Physics World</span>    <span class="c-render">GPU Scene</span>
+       │             │
+  <span class="c-state">Simulation</span>      <span class="c-render">Renderer</span>
+  (authoritative)  (consumes state)</pre>
+    <div class="col">
+      <div class="card"><h3>One asset → collision and visual</h3><p class="small" style="margin:0">Asset correspondence is removed by construction, not by synchronization.</p></div>
+      <div class="card"><h3>Physics owns the state</h3><p class="small" style="margin:0">The renderer consumes snapshots and never advances physics.</p></div>
+      <div class="card"><h3>Explicit simulation clock</h3><p class="small" style="margin:0">Physics time is never derived from render frames.</p></div>
+      <div class="card"><h3>Images travel with their pose</h3><p class="small" style="margin:0">Every observation carries the state that produced it.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    自建引擎：所有東西源自同一份場景描述（OpenUSD）→ Runtime Scene → 分別產生物理世界與 GPU 場景。
+    四條原則：同一份資產同時產生 collision 與 visual；物理擁有權威狀態；明確的模擬時鐘；影像與產生它的姿態一起傳遞。
+    第一條原則：模擬資產必須同時有視覺與物理兩種表示。[R5] RoboVerse 的 MetaSim 是同樣的跨模擬器抽象思路。
+  </aside>
+</section>
+
+<!-- ================================================================ CH7 -->
+<section class="slide" data-chapter="07 · Conclusion">
+  <div class="kicker">07 · Conclusion &amp; Discussion</div>
+  <h2>Four engineering principles</h2>
+  <div class="body col">
+    <table>
+      <tr><th>Principle</th><th>Description</th><th>Seen in</th></tr>
+      <tr><td>Separation of Concerns</td><td>Physics and rendering have different responsibilities</td><td class="c-muted">Ch 1 · 3</td></tr>
+      <tr><td>Replaceable Backends</td><td>Abstract interfaces make simulators swappable</td><td class="c-muted">Ch 5 demos</td></tr>
+      <tr><td>Single Source of Truth</td><td>Keep the world state consistent across engines</td><td class="c-muted">Ch 6</td></tr>
+      <tr><td>Simulation Fidelity</td><td>Physics, visual and temporal accuracy are validated separately</td><td class="c-muted">Ch 2 · 4</td></tr>
+    </table>
+    <div class="card" style="margin-top:auto">
+      <h3>Discussion</h3>
+      <p class="small" style="margin:0">Where does your simulator's state authority live? · Would you pick an integrated platform or a hybrid one for your next project? · How do you validate physics without a real robot?</p>
+    </div>
+  </div>
+  <aside class="notes">
+    四個工程觀念，各自對應前面的章節。
+    討論題：你的模擬器裡權威狀態在哪裡？下一個專案選整合式平台還是 hybrid？沒有實機時怎麼驗證物理？
+  </aside>
+</section>
+
+<section class="slide title-slide" data-chapter="07 · Conclusion">
+  <div style="font-size:54px; line-height:1.45; font-weight:600">
+    <div><span class="c-physics">Physics</span> determines behavior.</div>
+    <div><span class="c-render">Rendering</span> determines appearance.</div>
+    <div><span class="c-state">Architecture</span> keeps them consistent.</div>
+  </div>
+  <p class="small" style="margin-top:56px">Thank you · Questions?</p>
+  <aside class="notes">
+    三句話對應整場的三個重點：物理、渲染、架構。開放提問。
+  </aside>
+</section>
+
+<!-- ================================================================ REFERENCES -->
+<section class="slide" data-chapter="References">
+  <div class="kicker">References · Academic</div>
+  <h2>Papers</h2>
+  <div class="body">
+    <table style="font-size:19px">
+      <tr><th>ID</th><th>Paper</th><th>Venue</th></tr>
+      <tr><td class="mono">R1</td><td>Todorov, Erez, Tassa. <i>MuJoCo: A Physics Engine for Model-Based Control</i></td><td>IROS 2012</td></tr>
+      <tr><td class="mono">R2</td><td>Erez, Tassa, Todorov. <i>Simulation Tools for Model-Based Robotics: Comparison of Bullet, Havok, MuJoCo, ODE and PhysX</i></td><td>ICRA 2015</td></tr>
+      <tr><td class="mono">R3</td><td>Kajiya. <i>The Rendering Equation</i></td><td>SIGGRAPH 1986</td></tr>
+      <tr><td class="mono">R4</td><td>Xiang et al. <i>SAPIEN: A SimulAted Part-Based Interactive ENvironment</i></td><td>CVPR 2020</td></tr>
+      <tr><td class="mono">R5</td><td><i>RoboVerse: Towards a Unified Platform, Dataset and Benchmark for Scalable and Generalizable Robot Learning</i> (arXiv:2504.18904)</td><td>2025</td></tr>
+    </table>
+  </div>
+  <aside class="notes">
+    優先閱讀：R1、R2、R5。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="References">
+  <div class="kicker">References · Official Documentation</div>
+  <h2>Docs &amp; articles</h2>
+  <div class="body">
+    <table style="font-size:20px">
+      <tr><td>Glenn Fiedler. <i>Fix Your Timestep!</i> (2004)</td><td class="mono tiny">gafferongames.com/post/fix_your_timestep</td></tr>
+      <tr><td>MuJoCo Documentation — Simulation, Computation</td><td class="mono tiny">mujoco.readthedocs.io</td></tr>
+      <tr><td>Gazebo — Physics and Rendering plugin architecture</td><td class="mono tiny">gazebosim.org/docs</td></tr>
+      <tr><td>RoboVerse MetaSim — Hybrid Rendering (MuJoCo physics + Isaac Sim renderer)</td><td class="mono tiny">roboverse.wiki/metasim/features/hybrid_rendering</td></tr>
+      <tr><td>Khronos Group — Vulkan Tutorial</td><td class="mono tiny">docs.vulkan.org/tutorial</td></tr>
+      <tr><td>wgpu</td><td class="mono tiny">github.com/gfx-rs/wgpu</td></tr>
+      <tr><td>Clearpath Husky A300 description (BSD-3-Clause)</td><td class="mono tiny">assets/husky/LICENSE</td></tr>
+    </table>
+  </div>
+  <aside class="notes">
+    官方文件與文章，和學術論文分開列。
+  </aside>
+</section>
+
+<div id="footer"><span id="f-chapter"></span><span id="f-num"></span></div>
+<div id="progress"></div>
+</div>
+</div>
+<div id="notes-overlay"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- deck navigation
+const deck = document.getElementById("deck");
+const slides = Array.from(deck.querySelectorAll("section.slide"));
+let cur = 0;
+let presenter = null;
+const startTime = Date.now();
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+  deck.style.transform = `scale(${s})`;
+}
+window.addEventListener("resize", fit);
+fit();
+
+function loadMedia(slide) {
+  slide.querySelectorAll("[data-src]").forEach(el => {
+    if (el.getAttribute("src")) return;
+    el.addEventListener("error", () => mediaMissing(el), { once: true });
+    el.src = el.dataset.src;
+  });
+}
+function mediaMissing(el) {
+  const box = el.closest(".media") || el.parentElement;
+  const ph = document.createElement("div");
+  ph.className = "placeholder";
+  ph.style.width = "100%";
+  ph.style.height = "100%";
+  ph.innerHTML = `<b>MEDIA NOT FOUND</b>${el.dataset.src}<br><span class="tiny">run slides/collect_media.sh</span>`;
+  box.replaceChildren(ph);
+}
+
+function show(i) {
+  i = Math.max(0, Math.min(slides.length - 1, i));
+  const prev = slides[cur];
+  prev.querySelectorAll("video").forEach(v => v.pause());
+  if (prev.dataset.demo && demos[prev.dataset.demo]) demos[prev.dataset.demo].stop();
+  slides.forEach((s, k) => s.classList.toggle("active", k === i));
+  cur = i;
+  const s = slides[i];
+  loadMedia(s);
+  if (slides[i + 1]) loadMedia(slides[i + 1]);
+  s.querySelectorAll("video").forEach(v => { v.currentTime = 0; v.play().catch(() => {}); });
+  if (s.dataset.demo && demos[s.dataset.demo]) demos[s.dataset.demo].start();
+  document.getElementById("f-chapter").textContent = s.dataset.chapter || "";
+  document.getElementById("f-num").textContent = `${i + 1} / ${slides.length}`;
+  document.getElementById("progress").style.width = `${(i + 1) / slides.length * 100}%`;
+  if (location.hash !== `#${i + 1}`) history.replaceState(null, "", `#${i + 1}`);
+  const notes = s.querySelector("aside.notes");
+  document.getElementById("notes-overlay").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
+  updatePresenter();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, select, textarea")) return;
+  const k = e.key;
+  if (["ArrowRight", "PageDown", " ", "ArrowDown"].includes(k)) { e.preventDefault(); show(cur + 1); }
+  else if (["ArrowLeft", "PageUp", "ArrowUp"].includes(k)) { e.preventDefault(); show(cur - 1); }
+  else if (k === "Home") show(0);
+  else if (k === "End") show(slides.length - 1);
+  else if (k === "n" || k === "N") document.getElementById("notes-overlay").classList.toggle("show");
+  else if (k === "f" || k === "F") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (k === "p" || k === "P") openPresenter();
+});
+
+// ---------------------------------------------------------------- presenter window
+function openPresenter() {
+  if (presenter && !presenter.closed) { presenter.focus(); return; }
+  presenter = window.open("", "presenter", "width=900,height=700");
+  if (!presenter) return;
+  presenter.document.write(`<!doctype html><title>Presenter</title><style>
+    body{background:#ECEFF4;color:#2E3440;font-family:system-ui,"Noto Sans TC",sans-serif;margin:0;padding:24px}
+    #t{font:700 40px monospace;color:#5E81AC} #n{font-size:24px;line-height:1.7;margin-top:18px;white-space:pre-wrap}
+    #h{font:16px monospace;color:#4C566A} #next{font-size:18px;color:#4C566A;margin-top:24px;border-top:1px solid #C5CDDA;padding-top:12px}
+    button{font:600 18px system-ui;background:#E5E9F0;color:#2E3440;border:1px solid #C5CDDA;border-radius:8px;padding:8px 18px;margin-right:8px}
+  </style><div id="h"></div><div id="t"></div><div><button id="pv">◀ Prev</button><button id="nx">Next ▶</button></div>
+  <div id="n"></div><div id="next"></div>`);
+  presenter.document.close();
+  presenter.document.getElementById("pv").onclick = () => show(cur - 1);
+  presenter.document.getElementById("nx").onclick = () => show(cur + 1);
+  presenter.document.addEventListener("keydown", e => {
+    if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); show(cur + 1); }
+    if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+  });
+  updatePresenter();
+}
+function updatePresenter() {
+  if (!presenter || presenter.closed) return;
+  const d = presenter.document;
+  const s = slides[cur];
+  const notes = s.querySelector("aside.notes");
+  const title = el => (el && (el.querySelector("h2, h1")?.textContent || "")).trim();
+  d.getElementById("h").textContent = `${cur + 1} / ${slides.length} · ${s.dataset.chapter || ""}`;
+  d.getElementById("n").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
+  d.getElementById("next").textContent = slides[cur + 1] ? `Next: ${title(slides[cur + 1])}` : "End";
+}
+setInterval(() => {
+  if (!presenter || presenter.closed) return;
+  const sec = Math.floor((Date.now() - startTime) / 1000);
+  presenter.document.getElementById("t").textContent =
+    `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+}, 500);
+
+// ---------------------------------------------------------------- shared drawing helpers
+function arrow(ctx, x0, y0, x1, y1, color) {
+  const a = Math.atan2(y1 - y0, x1 - x0), h = 12;
+  ctx.strokeStyle = ctx.fillStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1, y1);
+  ctx.lineTo(x1 - h * Math.cos(a - 0.4), y1 - h * Math.sin(a - 0.4));
+  ctx.lineTo(x1 - h * Math.cos(a + 0.4), y1 - h * Math.sin(a + 0.4));
+  ctx.closePath(); ctx.fill();
+}
+const CSS = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const demos = {};
+
+// ---------------------------------------------------------------- Chapter 2: ODE demo
+demos.ode = (() => {
+  const G = 9.81, M = 1.0, R = 0.2, E = 1.0;      // gravity, mass, radius, restitution
+  const WW = 6.0, WH = 5.0;                        // world box [m]
+  const X0 = 0.6, Y0 = 4.0, VX0 = 1.1, VY0 = 0.0;  // identical initial conditions
+  const DTS = [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2];
+  const TRAIL_MAX = 6000, EHIST_DT = 1 / 30, EHIST_MAX = 450;
+  const sides = {
+    l: { canvas: document.getElementById("ode-l"), dt: 0.001 },
+    r: { canvas: document.getElementById("ode-r"), dt: 0.1 },
+  };
+  let playing = true, showTrail = true, raf = 0, last = 0;
+
+  function energy(s) { return 0.5 * M * (s.vx * s.vx + s.vy * s.vy) + M * G * s.y; }
+  function reset(side) {
+    Object.assign(side, { x: X0, y: Y0, vx: VX0, vy: VY0, t: 0, steps: 0, acc: 0, trail: [], ehist: [], nextE: 0 });
+    side.e0 = energy(side);
+    side.trail.push([side.x, side.y]);
+    side.ehist.push([0, 1]);
+  }
+  // one semi-implicit Euler step with discrete collision detection and velocity reflection
+  function step(s) {
+    const dt = s.dt;
+    s.vy -= G * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    if (s.y - R < 0 && s.vy < 0) s.vy = -E * s.vy;
+    if (s.x - R < 0 && s.vx < 0) s.vx = -E * s.vx;
+    if (s.x + R > WW && s.vx > 0) s.vx = -E * s.vx;
+    s.t += dt; s.steps++;
+    s.trail.push([s.x, s.y]);
+    if (s.trail.length > TRAIL_MAX) s.trail.shift();
+    while (s.t >= s.nextE) {
+      s.ehist.push([s.t, energy(s) / s.e0]);
+      if (s.ehist.length > EHIST_MAX) s.ehist.shift();
+      s.nextE += EHIST_DT;
+    }
+  }
+  function advance(s, simDt) {
+    s.acc += simDt;
+    while (s.acc >= s.dt - 1e-12) { step(s); s.acc -= s.dt; }
+  }
+
+  function draw(s, label) {
+    const c = s.canvas, ctx = c.getContext("2d");
+    const W = c.width, H = c.height;
+    const chartH = 150, pad = 36;
+    const sc = Math.min((W - 2 * pad) / WW, (H - chartH - 2 * pad) / WH);
+    const ox = W - WW * sc - pad, oy = H - chartH - pad;   // world box right-aligned, HUD on the left
+    const px = x => ox + x * sc, py = y => oy - y * sc;
+    ctx.fillStyle = "#F8F9FB"; ctx.fillRect(0, 0, W, H);
+    // world box and ground
+    ctx.strokeStyle = "#C5CDDA"; ctx.lineWidth = 2;
+    ctx.strokeRect(px(0), py(WH), WW * sc, WH * sc);
+    ctx.strokeStyle = CSS("--physics"); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px(0), py(0)); ctx.lineTo(px(WW), py(0)); ctx.stroke();
+    // trajectory samples
+    if (showTrail) {
+      ctx.fillStyle = "rgba(94,129,172,.55)";
+      const dense = s.trail.length > 1500;
+      for (const [x, y] of s.trail) {
+        if (dense) ctx.fillRect(px(x) - 1, py(y) - 1, 2, 2);
+        else { ctx.beginPath(); ctx.arc(px(x), py(y), 3.5, 0, 7); ctx.fill(); }
+      }
+    }
+    // body: rendered ball + collision geometry outline
+    ctx.fillStyle = "rgba(163,190,140,.45)";
+    ctx.beginPath(); ctx.arc(px(s.x), py(s.y), R * sc, 0, 7); ctx.fill();
+    ctx.strokeStyle = CSS("--physics"); ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.arc(px(s.x), py(s.y), R * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    if (s.y - R < 0) {
+      ctx.fillStyle = CSS("--warn"); ctx.font = "600 20px system-ui";
+      ctx.fillText(`penetration ${((R - s.y) * 100).toFixed(1)} cm`, px(s.x) + R * sc + 8, py(0) - 8);
+    }
+    // velocity vector (0.12 s of travel)
+    arrow(ctx, px(s.x), py(s.y), px(s.x + s.vx * 0.12), py(s.y + s.vy * 0.12), CSS("--state"));
+    // HUD
+    const ke = 0.5 * M * (s.vx * s.vx + s.vy * s.vy), pe = M * G * s.y, e = ke + pe;
+    ctx.fillStyle = "#2E3440"; ctx.font = "700 30px system-ui";
+    ctx.fillText(`${label}  Δt = ${s.dt * 1000 >= 1 ? (s.dt * 1000).toFixed(0) + " ms" : (s.dt * 1000).toFixed(1) + " ms"}`, 16, 34);
+    ctx.font = "22px ui-monospace, monospace"; ctx.fillStyle = "#4C566A";
+    const lines = [
+      `t     ${s.t.toFixed(3)} s`,
+      `steps ${s.steps}`,
+      `x,y   ${s.x.toFixed(2)}, ${s.y.toFixed(2)} m`,
+      `vx,vy ${s.vx.toFixed(2)}, ${s.vy.toFixed(2)}`,
+      `KE    ${ke.toFixed(1)} J`,
+      `PE    ${pe.toFixed(1)} J`,
+      `E/E0  ${(e / s.e0).toFixed(3)}`,
+    ];
+    lines.forEach((l, k) => ctx.fillText(l, 16, 80 + k * 32));
+    // energy chart
+    const cy0 = H - 14, cy1 = H - chartH + 14, cx0 = 60, cx1 = W - 16;
+    const hist = s.ehist, tEnd = Math.max(10, s.t), tStart = tEnd - 10;
+    let lo = 0.5, hi = 1.5;
+    for (const [, r] of hist) { lo = Math.min(lo, r); hi = Math.max(hi, r); }
+    const ey = r => cy0 - (r - lo) / (hi - lo) * (cy0 - cy1);
+    ctx.strokeStyle = "#C5CDDA"; ctx.lineWidth = 1;
+    ctx.strokeRect(cx0, cy1, cx1 - cx0, cy0 - cy1);
+    ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cx0, ey(1)); ctx.lineTo(cx1, ey(1)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#4C566A"; ctx.font = "15px ui-monospace, monospace";
+    ctx.fillText("E/E0", 8, cy1 + 14); ctx.fillText(hi.toFixed(2), 8, cy1 + 34); ctx.fillText(lo.toFixed(2), 8, cy0);
+    ctx.fillText("1.0", 22, ey(1) + 5);
+    ctx.strokeStyle = CSS("--sensor"); ctx.lineWidth = 2; ctx.beginPath();
+    let first = true;
+    for (const [t, r] of hist) {
+      if (t < tStart) continue;
+      const x = cx0 + (t - tStart) / 10 * (cx1 - cx0);
+      first ? ctx.moveTo(x, ey(r)) : ctx.lineTo(x, ey(r)); first = false;
+    }
+    ctx.stroke();
+  }
+
+  function frame(now) {
+    const dtWall = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (playing) { advance(sides.l, dtWall); advance(sides.r, dtWall); }
+    draw(sides.l, "Left"); draw(sides.r, "Right");
+    raf = requestAnimationFrame(frame);
+  }
+
+  // controls
+  const q = sel => document.querySelector(`[data-ode="${sel}"]`);
+  for (const key of ["dtL", "dtR"]) {
+    const side = key === "dtL" ? sides.l : sides.r;
+    DTS.forEach(d => { const o = document.createElement("option"); o.value = d; o.textContent = `${d * 1000} ms`; if (d === side.dt) o.selected = true; q(key).append(o); });
+    q(key).addEventListener("change", e => { side.dt = parseFloat(e.target.value); reset(side); });
+  }
+  q("play").addEventListener("click", e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; });
+  q("reset").addEventListener("click", () => { reset(sides.l); reset(sides.r); });
+  q("step").addEventListener("click", () => {
+    playing = false; q("play").textContent = "Play";
+    const big = Math.max(sides.l.dt, sides.r.dt);  // advance both by one step of the coarser side
+    advance(sides.l, big); advance(sides.r, big);
+  });
+  q("trail").addEventListener("change", e => { showTrail = e.target.checked; });
+  reset(sides.l); reset(sides.r);
+
+  return {
+    start() { last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); },
+    stop() { cancelAnimationFrame(raf); },
+  };
+})();
+
+// ---------------------------------------------------------------- Chapter 2: one-step solver walk-through
+demos.solver = (() => {
+  // 1D head-on collision of two unit blocks; positions are block centres [m].
+  const DT = 0.2, A0 = 3.5, B0 = 6.4, VA0 = 2, VB0 = -2, MA = 1, MAX_TICK = 5;  // stop on arriving at this tick
+  const XMIN = -1.5, XMAX = 11.5;
+  const STEPS = [
+    ["Current state", "Where is each block, and how fast is it moving?"],
+    ["Predict", "Ignore each other: where would the blocks be after one tick?"],
+    ["Collision detection", "Do the blocks touch during this tick? If so, when and where?"],
+    ["Constraint", "Write down the rule: solid blocks cannot pass through each other."],
+    ["Solver", "Find the push between the blocks that obeys the rule."],
+    ["Integration", "Move to the end of the tick. That is the next state."],
+  ];
+  const canvas = document.getElementById("solver-canvas");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const list = document.getElementById("solver-steps");
+  const q = sel => document.querySelector(`[data-solver="${sel}"]`);
+  let e = 1, mb = 1, history, tick, stage, timer = null;
+
+  const cards = STEPS.map(([title, text], i) => {
+    const c = document.createElement("div");
+    c.className = "card";
+    c.innerHTML = `<div style="font-size:21px; font-weight:700">${i + 1}. ${title}</div>
+      <div class="tiny" style="font-size:17px; margin-top:2px">${text}</div>
+      <div data-now style="font-size:18px; margin-top:6px; color:var(--physics); display:none"></div>`;
+    c.addEventListener("click", () => { pause(); stage = i; draw(); });
+    list.append(c);
+    return c;
+  });
+
+  function reset() {
+    pause();
+    history = [{ a: A0, b: B0, u: VA0, v: VB0 }];
+    tick = 0; stage = 0;
+    draw();
+  }
+
+  // Pure physics for one tick: predict, time of impact, impulse, integrate.
+  function solve(s) {
+    const gap = s.b - s.a - 1, closing = s.u - s.v;
+    const pa = s.a + s.u * DT, pb = s.b + s.v * DT;
+    const hit = closing > 1e-9 && gap <= closing * DT + 1e-9;
+    const toi = hit ? Math.max(0, Math.min(DT, gap / closing)) : DT;
+    const j = hit ? (1 + e) * closing / (1 / MA + 1 / mb) : 0;
+    const nu = s.u - j / MA, nv = s.v + j / mb;
+    const ca = s.a + s.u * toi, cb = s.b + s.v * toi;
+    return { pa, pb, overlap: Math.max(0, pa + 1 - pb), hit, toi, j, nu, nv, ca, cb,
+      next: { a: ca + nu * (DT - toi), b: cb + nv * (DT - toi), u: nu, v: nv } };
+  }
+
+  function canAdvance() { return tick < MAX_TICK; }
+  function advance() {
+    if (!canAdvance()) { pause(); return; }
+    if (stage < 5) { stage++; }
+    else {
+      if (!history[tick + 1]) history.push(solve(history[tick]).next);
+      tick++; stage = 0;
+    }
+    if (!canAdvance()) pause();
+    draw();
+  }
+  function back() {
+    if (stage > 0) stage--;
+    else if (tick > 0) { tick--; stage = 5; }
+    draw();
+  }
+  function pause() {
+    clearInterval(timer); timer = null;
+    q("play").textContent = "Play";
+  }
+
+  const speed = v => Math.abs(v) < 1e-6 ? "stopped" : `${Math.abs(v).toFixed(1)} m/s ${v > 0 ? "→" : "←"}`;
+  function nowText(s, c) {
+    switch (stage) {
+      case 0: return `A: ${speed(s.u)} · B: ${speed(s.v)}`;
+      case 1: return c.overlap > 0 ? `They would overlap by ${(c.overlap * 100).toFixed(0)} cm. Impossible for solid blocks!`
+                                   : "No overlap predicted.";
+      case 2: return c.hit ? `Yes. They touch ${(c.toi * 1000).toFixed(0)} ms into this tick.` : "No touch in this tick. Nothing to fix.";
+      case 3: return c.hit ? (e === 1 ? "After touching they must fly apart just as fast as they came together."
+                            : e === 0 ? "After touching they must move together, like clay."
+                            : "After touching they separate at half the approach speed.")
+                           : "No contact, so no rule to enforce.";
+      case 4: return c.hit ? `New speeds: A ${speed(c.nu)} · B ${speed(c.nv)}` : "No push needed.";
+      case 5: return c.hit ? "Old speeds until the touch, new speeds for the rest of the tick." : "Every block keeps its speed for the whole tick.";
+    }
+  }
+
+  function draw() {
+    const s = history[tick], c = solve(s);
+    const pos = stage === 5 ? c.next : stage >= 2 && c.hit ? { a: c.ca, b: c.cb } : s;
+    const u = stage >= 4 ? c.nu : s.u, v = stage >= 4 ? c.nv : s.v;
+    const sc = W / (XMAX - XMIN), px = x => (x - XMIN) * sc, size = sc, gy = 390;
+    const colA = CSS("--render"), colB = CSS("--physics"), colP = CSS("--state");
+
+    ctx.clearRect(0, 0, W, H);
+    // ground with 1 m ticks
+    ctx.strokeStyle = "#C5CDDA"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+    ctx.fillStyle = "#81899A"; ctx.font = "20px ui-monospace, monospace"; ctx.textAlign = "center";
+    for (let x = Math.ceil(XMIN); x <= XMAX; x++) {
+      ctx.beginPath(); ctx.moveTo(px(x), gy); ctx.lineTo(px(x), gy + 8); ctx.stroke();
+      if (x % 2 === 0) ctx.fillText(`${x} m`, px(x), gy + 32);
+    }
+
+    const box = (x, col, label, ghost) => {
+      const x0 = px(x) - size / 2, y0 = gy - size;
+      if (ghost) {
+        ctx.setLineDash([8, 6]); ctx.strokeStyle = col; ctx.lineWidth = 3;
+        ctx.strokeRect(x0, y0, size, size); ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = col; ctx.fillRect(x0, y0, size, size);
+        ctx.fillStyle = "#fff"; ctx.font = "700 40px system-ui"; ctx.fillText(label, px(x), gy - size / 2 + 12);
+      }
+    };
+    // predicted positions (ghosts) and their overlap
+    if (stage === 1 || stage === 2) {
+      box(c.pa, colA, "", true); box(c.pb, colB, "", true);
+      if (stage === 1 && c.overlap > 0) {
+        ctx.fillStyle = "rgba(191,97,106,.35)";
+        ctx.fillRect(px(c.pb) - size / 2, gy - size, c.overlap * sc, size);
+        ctx.fillStyle = CSS("--warn"); ctx.font = "700 26px system-ui";
+        ctx.fillText("overlap!", px(c.pb) - size / 2 + c.overlap * sc / 2, gy - size - 14);
+      }
+    }
+    box(pos.a, colA, "A", false);
+    box(pos.b, colB, "B", false);
+
+    // speed arrows and labels
+    const speedArrow = (x, val, col, y) => {
+      ctx.fillStyle = col; ctx.font = "700 26px system-ui";
+      ctx.fillText(speed(val), px(x), y - 14);
+      if (Math.abs(val) > 1e-6) arrow(ctx, px(x), y, px(x) + Math.sign(val) * Math.min(110, Math.abs(val) * 35), y, col);
+    };
+    speedArrow(pos.a, u, colA, gy - size - 40);
+    speedArrow(pos.b, v, colB, gy - size - 100);
+
+    // contact point and the push the solver finds
+    if (c.hit && stage >= 2 && stage <= 4) {
+      const cx = px(c.ca + 0.5), cy = gy - size / 2;
+      ctx.fillStyle = colP; ctx.beginPath(); ctx.arc(cx, cy, 8, 0, 7); ctx.fill();
+      ctx.font = "600 24px system-ui"; ctx.fillText("contact", cx, gy + 60);
+      if (stage === 3) {
+        ctx.fillStyle = CSS("--warn"); ctx.font = "700 28px system-ui";
+        ctx.fillText("no passing through", cx, gy + 96);
+      }
+      if (stage === 4) {
+        const L = Math.min(120, 20 + c.j * 14);
+        arrow(ctx, cx - 6, gy + 120, cx - 6 - L, gy + 120, colP);
+        arrow(ctx, cx + 6, gy + 120, cx + 6 + L, gy + 120, colP);
+        ctx.fillStyle = colP; ctx.font = "700 28px system-ui";
+        ctx.fillText("push", cx, gy + 96);
+      }
+    }
+
+    // HUD
+    ctx.textAlign = "left"; ctx.fillStyle = "#2E3440"; ctx.font = "700 34px system-ui";
+    ctx.fillText(`Tick ${tick}`, 18, 38);
+    ctx.font = "24px ui-monospace, monospace"; ctx.fillStyle = "#4C566A";
+    ctx.fillText(`t = ${((tick + (stage === 5 ? 1 : 0)) * DT).toFixed(1)} s · one tick = ${DT * 1000} ms`, 18, 74);
+    ctx.textAlign = "right";
+    ctx.fillText(`B weighs ${mb === 1 ? "the same as A" : mb + "× A"}`, W - 18, 38);
+
+    // step list
+    cards.forEach((card, i) => {
+      const on = i === stage;
+      card.classList.toggle("on", on);
+      const now = card.querySelector("[data-now]");
+      now.style.display = on ? "block" : "none";
+      if (on) now.textContent = nowText(s, c);
+    });
+    q("prev").disabled = tick === 0 && stage === 0;
+    q("next").disabled = !canAdvance();
+  }
+
+  q("next").addEventListener("click", () => { pause(); advance(); });
+  q("prev").addEventListener("click", () => { pause(); back(); });
+  q("reset").addEventListener("click", reset);
+  q("play").addEventListener("click", () => {
+    if (timer !== null) { pause(); return; }
+    if (!canAdvance()) reset();
+    q("play").textContent = "Pause";
+    timer = setInterval(advance, 900);
+  });
+  q("e").addEventListener("change", ev => { e = parseFloat(ev.target.value); reset(); });
+  q("mb").addEventListener("change", ev => { mb = parseFloat(ev.target.value); reset(); });
+  reset();
+
+  return { start() { draw(); }, stop() { pause(); } };
+})();
+
+// ---------------------------------------------------------------- Chapter 4: rendering bottleneck demo
+demos.loop = (() => {
+  // Worker source shared by all three workers; `mode` selects the role.
+  const WORKER_SRC = `
+    const WW = 8, WH = 5, R = 0.22, G = 9.81, DT = 0.001, N = 10;
+    let mode = "", balls = [], simT = 0, steps = 0, work = 0, running = true, gen = 0;
+    function init() {
+      let s = 12345;
+      const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+      balls = [];
+      for (let i = 0; i < N; i++) balls.push({ x: 0.7 + (i % 5) * 1.5 + rnd() * 0.3, y: 1.2 + Math.floor(i / 5) * 1.8 + rnd() * 0.4,
+                                               vx: (rnd() - 0.5) * 7, vy: (rnd() - 0.5) * 5 });
+      simT = 0; steps = 0;
+    }
+    function step() {
+      for (const b of balls) {
+        b.vy -= G * DT; b.x += b.vx * DT; b.y += b.vy * DT;
+        if (b.y < R && b.vy < 0) b.vy = -b.vy;
+        if (b.y > WH - R && b.vy > 0) b.vy = -b.vy;
+        if (b.x < R && b.vx < 0) b.vx = -b.vx;
+        if (b.x > WW - R && b.vx > 0) b.vx = -b.vx;
+      }
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+        const a = balls[i], b = balls[j], dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+        if (d2 < 4 * R * R && d2 > 1e-12) {
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+          const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (rel > 0) { a.vx -= rel * nx; a.vy -= rel * ny; b.vx += rel * nx; b.vy += rel * ny; }
+        }
+      }
+      simT += DT; steps++;
+    }
+    function busy(ms) { const end = performance.now() + ms; while (performance.now() < end) {} }
+    function snap() { return { t: simT, steps, p: balls.map(b => [b.x, b.y]) }; }
+    const ch = new MessageChannel();
+    function soon(fn, ms) { if (ms > 0.5) setTimeout(fn, ms); else { ch.port1.onmessage = fn; ch.port2.postMessage(0); } }
+
+    // A: coupled -- 16 physics steps, then the render workload, sequentially, no catch-up
+    let nextFrame = 0;
+    function coupledLoop(g) {
+      if (!running || g !== gen) return;
+      for (let k = 0; k < 16; k++) step();
+      busy(work);
+      postMessage({ type: "frame", wall: performance.now(), ...snap() });
+      const now = performance.now();
+      nextFrame = Math.max(nextFrame + 16, now);   // pace at most 16 ms sim per 16 ms wall
+      soon(() => coupledLoop(g), nextFrame - now);
+    }
+    // B physics: paced to wall time, publishes a snapshot every ~16 ms
+    let wall0 = 0, lastPost = 0;
+    function physicsLoop(g) {
+      if (!running || g !== gen) return;
+      const now = performance.now();
+      let n = 0;
+      while (simT < (now - wall0) / 1000 && n < 2000) { step(); n++; }
+      if (n >= 2000) wall0 = now - simT * 1000;       // cannot keep up: drop behind instead of spiralling
+      if (now - lastPost >= 16) { postMessage({ type: "state", wall: now, ...snap() }); lastPost = now; }
+      soon(() => physicsLoop(g), 1);
+    }
+    onmessage = e => {
+      const m = e.data;
+      if (m.cmd === "init") { mode = m.mode; work = m.work; init(); }
+      if (m.cmd === "work") work = m.work;
+      if (m.cmd === "run") {
+        running = true; gen++;
+        if (mode === "coupled") { nextFrame = performance.now(); coupledLoop(gen); }
+        if (mode === "physics") { wall0 = performance.now() - simT * 1000; physicsLoop(gen); }
+      }
+      if (m.cmd === "pause") running = false;
+      if (m.cmd === "reset") init();
+      // B render: draw (busy-wait) the snapshot it was handed, then return it as a frame
+      if (m.cmd === "render") { busy(work); postMessage({ type: "frame", wall: performance.now(), ...m.state }); }
+    };
+  `;
+  const WW = 8, WH = 5, R = 0.22;
+  const ca = document.getElementById("loop-a"), cb = document.getElementById("loop-b");
+  let wA = null, wP = null, wR = null, work = 0, playing = true, raf = 0, failed = "";
+  let A = null, B = null;
+
+  function fresh() { return { frame: null, frames: 0, lastWin: null, stats: { sps: 0, fps: 0, rtf: 0 }, phys: null }; }
+  function makeWorker(mode) {
+    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
+    const w = new Worker(url);
+    w.postMessage({ cmd: "init", mode, work });
+    return w;
+  }
+  // metrics: rates over a sliding 1 s window of (wall, simT, steps, frames)
+  function windowStats(st, wall, t, steps) {
+    if (!st.lastWin) { st.lastWin = { wall, t, steps, frames: st.frames }; return; }
+    const dw = (wall - st.lastWin.wall) / 1000;
+    if (dw < 1.0) return;
+    st.stats = { sps: (steps - st.lastWin.steps) / dw, fps: (st.frames - st.lastWin.frames) / dw, rtf: (t - st.lastWin.t) / dw };
+    st.lastWin = { wall, t, steps, frames: st.frames };
+  }
+
+  let renderBusy = false, pending = null;
+  function start() {
+    stop();
+    A = fresh(); B = fresh();
+    try {
+      wA = makeWorker("coupled"); wP = makeWorker("physics"); wR = makeWorker("render");
+    } catch (err) { failed = "Web Workers unavailable here — serve the deck over http."; draw(); return; }
+    renderBusy = false; pending = null;
+    wA.onmessage = e => { A.frame = e.data; A.frames++; };
+    wP.onmessage = e => {
+      B.phys = e.data;
+      pending = e.data;
+      if (!renderBusy) feedRenderer();
+    };
+    wR.onmessage = e => {
+      B.frame = e.data; B.frames++;
+      renderBusy = false;
+      if (pending) feedRenderer();
+    };
+    if (playing) run();
+    raf = requestAnimationFrame(loop);
+  }
+  function feedRenderer() {  // backpressure: the renderer only ever gets the newest snapshot
+    renderBusy = true;
+    wR.postMessage({ cmd: "render", state: pending });
+    pending = null;
+  }
+  function run() { wA.postMessage({ cmd: "run" }); wP.postMessage({ cmd: "run" }); }
+  function stop() {
+    cancelAnimationFrame(raf);
+    [wA, wP, wR].forEach(w => w && w.terminate());
+    wA = wP = wR = null;
+  }
+  function loop() {
+    const now = performance.now();
+    if (B && B.phys) windowStats(B, now, B.phys.t, B.phys.steps);
+    if (A && A.frame) windowStats(A, now, A.frame.t, A.frame.steps);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function drawPanel(c, title, sub, st, physSrc, color) {
+    const ctx = c.getContext("2d"), W = c.width, H = c.height;
+    ctx.fillStyle = "#F8F9FB"; ctx.fillRect(0, 0, W, H);
+    const top = 150, pad = 24;
+    const sc = Math.min((W - 2 * pad) / WW, (H - top - pad) / WH);
+    const ox = (W - WW * sc) / 2, oy = H - pad;
+    ctx.strokeStyle = "#C5CDDA"; ctx.lineWidth = 2; ctx.strokeRect(ox, oy - WH * sc, WW * sc, WH * sc);
+    ctx.fillStyle = "#2E3440"; ctx.font = "700 28px system-ui"; ctx.fillText(title, 18, 38);
+    ctx.fillStyle = "#4C566A"; ctx.font = "18px system-ui"; ctx.fillText(sub, 18, 64);
+    if (failed) { ctx.fillStyle = CSS("--warn"); ctx.fillText(failed, 18, 100); return; }
+    if (st && st.frame) {
+      ctx.fillStyle = color;
+      for (const [x, y] of st.frame.p) { ctx.beginPath(); ctx.arc(ox + x * sc, oy - y * sc, R * sc, 0, 7); ctx.fill(); }
+    }
+    const s = st ? st.stats : { sps: 0, fps: 0, rtf: 0 };
+    const simT = physSrc ? physSrc.t : 0;
+    const items = [
+      ["Physics steps/s", s.sps.toFixed(0), CSS("--physics")],
+      ["Rendering FPS", s.fps.toFixed(1), CSS("--render")],
+      ["Sim time", simT.toFixed(2) + " s", CSS("--state")],
+      ["RTF", s.rtf.toFixed(2), s.rtf < 0.9 ? CSS("--warn") : CSS("--state")],
+    ];
+    items.forEach(([k, v, col], i) => {
+      const x = 18 + i * (W - 36) / 4;
+      ctx.fillStyle = "#4C566A"; ctx.font = "16px system-ui"; ctx.fillText(k, x, 98);
+      ctx.fillStyle = col; ctx.font = "700 30px ui-monospace, monospace"; ctx.fillText(v, x, 132);
+    });
+  }
+  function draw() {
+    drawPanel(ca, "A · Coupled", "physics → render → repeat (one worker)", A, A && A.frame, "#D08770");
+    drawPanel(cb, "B · Decoupled", "physics worker → snapshot → render worker", B, B && B.phys, "#5E81AC");
+  }
+
+  const q = sel => document.querySelector(`[data-loop="${sel}"]`);
+  q("work").addEventListener("input", e => {
+    work = parseInt(e.target.value, 10);
+    q("workv").textContent = `${work} ms`;
+    [wA, wR].forEach(w => w && w.postMessage({ cmd: "work", work }));
+  });
+  q("play").addEventListener("click", e => {
+    playing = !playing; e.target.textContent = playing ? "Pause" : "Play";
+    if (!wA) return;
+    if (playing) run(); else { wA.postMessage({ cmd: "pause" }); wP.postMessage({ cmd: "pause" }); }
+  });
+  q("reset").addEventListener("click", () => { start(); });
+  draw();
+  return { start, stop };
+})();
+
+// ---------------------------------------------------------------- boot
+window.addEventListener("hashchange", () => {
+  const n = parseInt(location.hash.slice(1), 10);
+  if (Number.isFinite(n) && n - 1 !== cur) show(n - 1);
+});
+const initial = parseInt((location.hash || "#1").slice(1), 10);
+show(Number.isFinite(initial) ? initial - 1 : 0);
+</script>
+</body>
+</html>

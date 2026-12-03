@@ -65,7 +65,7 @@ Window controls: left-drag to rotate, right-drag to pan, scroll wheel to zoom, `
 `P`/`F12` screenshot (saved to `out/02-mujoco-bevy/manual_*.png`), `Esc` quit.
 
 Renderer arguments (`just run --help`): `--listen HOST:PORT`, `--offscreen` (no window, renders to an image),
-`--size WxH`, `--camera overview|closeup|real`, `--dressing sim2real|bare`, `--no-overlay`, `--auto-orbit`, `--shot-at t1,t2,...` (take a screenshot when the stream's sim_time
+`--size WxH`, `--camera overview|closeup|jitter|real`, `--dressing sim2real|bare`, `--no-overlay`, `--auto-orbit`, `--shot-at t1,t2,...` (take a screenshot when the stream's sim_time
 crosses these time points), `--exit-when-done`, `--timeout S`, `--out DIR`.
 
 ## Sim2real dressing
@@ -90,6 +90,20 @@ just live --dressing bare                # the original undressed look
 assets the renderer prints one line (`dressing: assets/props missing (run 'just props'); using the
 bare scene`) and runs exactly as before. Details and measurements: `docs/02-mujoco-bevy.md`
 section 10.
+
+## Failure modes (slides)
+
+Two broken physics setups from `common/failures.yaml`, rendered headless from live MuJoCo physics
+(`run.py --failure ...`). They are not part of the pick-and-place contract.
+
+```bash
+just failure explosion   # -> out/02-mujoco-bevy/failure/explosion.mp4: explicit-Euler actuator damping blows the arm apart (sim time 5 -> 10.5 s)
+just failure jitter      # -> out/02-mujoco-bevy/failure/jitter.mp4: a broken toy ragdoll never rests beside a tuned one (camera jitter)
+```
+
+`just video` accepts `VIDEO_START` / `VIDEO_END` (sim-time window, default 0-15 s), and
+`scripts/shoot.sh live` passes `PUBLISH_ARGS` to `run.py`. `slides/collect_media.sh` copies both
+clips into the deck.
 
 ## Headless verification and output
 

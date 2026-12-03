@@ -126,7 +126,7 @@ fn parse_args() -> Args {
                      --shot-at t1,t2,..   screenshot when the stream's sim_time crosses each t\n\
                      --exit-when-done     exit after the last --shot-at screenshot\n\
                      --timeout S          exit with an error after S wall seconds\n\
-                     --camera overview|closeup|real   initial view (real = the shared webcam, SPEC)\n\
+                     --camera overview|closeup|jitter|real   initial view (real = the shared webcam, SPEC)\n\
                      --dressing sim2real|bare   set dressing (default: sim2real if assets/props exists)\n\
                      --no-overlay         hide the text overlay (clean \"photo\" frames; H toggles)\n\
                      --auto-orbit         slowly orbit (press O to toggle)"
@@ -472,6 +472,48 @@ fn setup(
         commands.entity(world).add_child(cube);
     }
 
+    // --- ragdoll parts of the failure-mode scene (common/failures.yaml), drawn only while a packet
+    // carries them; the packet's per-object size gives each box its shape ---
+    #[derive(Deserialize)]
+    struct FailurePart {
+        name: String,
+    }
+    #[derive(Deserialize)]
+    struct FailureDoll {
+        prefix: String,
+        rgba: [f32; 4],
+    }
+    #[derive(Deserialize)]
+    struct Ragdoll {
+        parts: Vec<FailurePart>,
+        dolls: Vec<FailureDoll>,
+    }
+    #[derive(Deserialize)]
+    struct Failures {
+        ragdoll: Ragdoll,
+    }
+    let failures: Failures =
+        serde_yaml::from_str(include_str!("../../common/failures.yaml")).expect("parse failures.yaml");
+    for doll in &failures.ragdoll.dolls {
+        let material = materials.add(StandardMaterial {
+            base_color: srgba(doll.rgba),
+            perceptual_roughness: 0.6,
+            ..default()
+        });
+        for part in &failures.ragdoll.parts {
+            let e = commands
+                .spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
+                    SceneObject { name: format!("{}_{}", doll.prefix, part.name), base_size: 0.01 },
+                ))
+                .id();
+            commands.entity(world).add_child(e);
+        }
+    }
+
     // --- robot: one entity per URDF link, visual meshes as children with the URDF visual origin ---
     let urdf_dir = args.urdf.parent().unwrap().to_path_buf();
     let links = urdf::parse(
@@ -600,6 +642,8 @@ fn setup(
     let (target, yaw, pitch, dist) = match args.camera.as_str() {
         // yaw 0 looks along world +y from the -y side; yaw ~1 = from the front-right, like 01's camera
         "closeup" => CLOSEUP,
+        // the two toy ragdolls of the failure-mode jitter scene (common/failures.yaml)
+        "jitter" => (zup(Vec3::new(0.25, 0.0, 0.0)), 1.5, 0.75, 0.36),
         _ => (zup(Vec3::new(0.13, 0.0, 0.09)), 1.0, 0.5, 0.78),
     };
     commands.insert_resource(Orbit {

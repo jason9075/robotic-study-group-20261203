@@ -1,0 +1,51 @@
+# Failure-mode scenes for the slides: what a broken simulation looks like.
+# MuJoCo (01-mujoco/so101_mj/failures.py) builds the physics from this file; Bevy reads the ragdoll
+# part names and colours. Not part of the pick-and-place contract: run.csv and result.json of these
+# runs are not comparable with the other demos.
+
+# 1. Articulation explosion: the SO-101 runs the normal pick trajectory, but each position
+#    actuator's damping kv is integrated explicitly with a step that is too large for it. MuJoCo's
+#    default implicitfast integrator treats kv implicitly and stays stable; explicit Euler does not.
+explosion:
+  timestep: 0.005        # s (the contract uses 0.002)
+  integrator: euler      # explicit in the actuator damping
+  # kv = kv_factor * armature / timestep. Explicit damping is unstable once kv * dt / inertia > 2;
+  # the joint's reflected inertia is armature + link inertia, so 2.1 tips over only in poses where
+  # the link inertia is small: the first seconds look fine, then the error grows until MuJoCo
+  # detects a non-finite acceleration. The run then freezes on the last finite state.
+  kv_factor: 2.1
+  joint_limits: false    # no limits or force caps to stop the growth (they would hide it)
+  force_limits: false
+
+# 2. Ragdoll jitter: two identical toy ragdolls lie on the table while the arm holds home.
+#    "tuned" is a clean setup; "broken" combines classic ragdoll mistakes: sibling colliders
+#    that overlap at rest, joint limits too tight to let them separate, and contact stiff enough
+#    to push them apart hard. With a low constraint-solver budget the contacts and joint limits are
+#    never solved together, so the answer changes every step: the doll buzzes and crawls.
+ragdoll:
+  # name, parent, box half size (m), body position in the parent frame, joint anchor in the body frame
+  parts:
+    - {name: torso, half: [0.022, 0.014, 0.008]}
+    - {name: head,  parent: torso, half: [0.009, 0.009, 0.008], pos: [0.034, 0.0, 0.0],    anchor: [-0.01, 0.0, 0.0]}
+    - {name: arm_l, parent: torso, half: [0.004, 0.014, 0.004], pos: [0.012, 0.031, 0.0],  anchor: [0.0, -0.016, 0.0]}
+    - {name: arm_r, parent: torso, half: [0.004, 0.014, 0.004], pos: [0.012, -0.031, 0.0], anchor: [0.0, 0.016, 0.0]}
+    - {name: leg_l, parent: torso, half: [0.017, 0.005, 0.005], pos: [-0.041, 0.0075, 0.0],  anchor: [0.018, 0.0, 0.0]}
+    - {name: leg_r, parent: torso, half: [0.017, 0.005, 0.005], pos: [-0.041, -0.0075, 0.0], anchor: [0.018, 0.0, 0.0]}
+  density: 600               # kg/m^3 (light wood)
+  dolls:                     # p = torso centre, resting on the table
+    - {prefix: tuned,  p: [0.27, 0.12, 0.0082],  yaw: 0.6, rgba: [0.37, 0.51, 0.67, 1.0], broken: false}
+    - {prefix: broken, p: [0.27, -0.12, 0.0082], yaw: 0.6, rgba: [0.85, 0.45, 0.20, 1.0], broken: true}
+  tuned:
+    joint_range: 0.8         # rad, ball-joint cone
+    joint_damping: 0.0002
+    self_collision: false    # parts of one doll never collide with each other (the usual fix)
+  broken:
+    overlap: 0.012           # m: the arms sink into the torso and the legs into each other
+    joint_range: 0.05        # rad: the joints can barely move, so the overlap cannot resolve
+    joint_damping: 0.0
+    solref: [0.004, 1.0]     # contact and joint-limit time constant 4 ms (MuJoCo's minimum, 2 dt)
+    self_collision: true
+  # whole scene: projected Gauss-Seidel with 4 sweeps instead of MuJoCo's Newton solver (100)
+  solver: pgs
+  iterations: 4
+  duration: 8.0              # s of recorded jitter

@@ -37,6 +37,9 @@ just compare        # generates out/01-mujoco/compare.png
 
 `run.py` options: `--headless | --viewer`, `--publish [host:port]`, `--record file.jsonl`, `--loop`,
 `--no-cube` (no cube in the physics scene; the gripper closes on nothing), `--frames <fps>`, `--no-render`, `--realtime`.
+`--failure explosion|jitter` builds a deliberately broken scene from `common/failures.yaml` (articulation
+explosion of the arm, or a jittering ragdoll); its `result.json` reports the blow-up time or the
+doll speeds instead of the placement. Render them with `just bevy failure <kind>`.
 
 ## Output (`out/01-mujoco/`, git-ignored)
 

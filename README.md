@@ -183,6 +183,22 @@ Isaac Sim (`~/isaacsim`, actually 6.2.0-rc.14), Unreal Engine 5.8 (`~/Downloads/
 | 05 | `out/05-isaac/so101_pick.mp4`, `out/05-isaac/0*.png` |
 | Comparison | `out/compare/compare.png`, `out/compare/summary.md` |
 
+## Talk slides
+
+`slides/index.html` is the HTML deck for the talk, built from `TOPIC.md`. It embeds the demo
+recordings from `out/`, so collect them first:
+
+```bash
+just slides                      # slides/collect_media.sh, then serve on http://127.0.0.1:8123/
+```
+
+Opening `slides/index.html` directly from disk also works once `slides/media/` (git-ignored) is
+filled. Keys: arrows / space to navigate, `N` speaker notes (Traditional Chinese), `P` presenter
+window with timer, `F` fullscreen. Slides 6 and 12 are interactive: the discrete-timestep demo
+(Chapter 3) and the coupled vs. decoupled rendering-bottleneck demo (Chapter 5) run in the browser
+with their own integrators; no physics engine is involved. A missing video shows a placeholder
+naming the expected file.
+
 ## License
 
 Project code is [MIT](LICENSE). The SO-101 description files and meshes in `assets/so101/` come from

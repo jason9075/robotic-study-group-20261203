@@ -59,3 +59,19 @@ compare *csvs="":
 # headless run + check the success criterion from run.csv (cube within tolerance of the target)
 verify: headless
     uv run python scripts/check_run.py {{out}}/run.csv
+
+# --- SO-101 x Mini Jenga (common/jenga*.yaml; compared with 03-gazebo by `just jenga`) -----------
+# cfg: common/jenga_precarious.yaml (default, the tower must fall), common/jenga.yaml (12 layers),
+# common/jenga_short.yaml (7 full layers). Outputs go to out/<cfg file stem>/mujoco/.
+
+# re-author common/<cfg stem>_trajectory.yaml with IK (shared with 03-gazebo's Jenga run)
+jenga-author cfg="common/jenga_precarious.yaml":
+    JENGA_CONFIG={{cfg}} uv run python jenga.py author
+
+# headless Jenga run: out/<cfg stem>/mujoco/{blocks.csv,result.json,frames/,jenga_mujoco.mp4}
+jenga cfg="common/jenga_precarious.yaml":
+    JENGA_CONFIG={{cfg}} MUJOCO_GL=egl uv run python jenga.py run
+
+# Jenga in the native viewer, real time, looping (live talk)
+jenga-viewer cfg="common/jenga_precarious.yaml":
+    JENGA_CONFIG={{cfg}} uv run python jenga.py run --viewer --loop

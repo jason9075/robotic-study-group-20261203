@@ -1,0 +1,53 @@
+# SO-101 x Mini Jenga: one scene, two physics engines (01-mujoco/jenga.py, 03-gazebo/scripts/jenga.py).
+#
+# Not part of the pick-and-place contract (scene.yaml / trajectory.yaml stay untouched). Both
+# engines read every physical number below and nothing else: same block size, mass, friction,
+# layout, poker, timestep and joint trajectory. Whatever still differs in the result comes from
+# the engines themselves (contact model, solver, servo model), which is the point of the demo.
+#
+# World frame as in common/SPEC.md: Z up, metres, kg, radians; table top is z = 0.
+
+schema: so101-jenga-v1
+
+physics:
+  timestep: 0.002          # s, same as the pick-and-place contract
+  gravity: [0.0, 0.0, -9.81]
+
+block:
+  size: [0.060, 0.020, 0.012]   # m, a 0.8-scale Jenga block (real: 75 x 25 x 15 mm)
+  mass: 0.0086                  # kg (wood, ~600 kg/m^3)
+  friction: 0.4                 # sliding friction, wood on wood; also used for table and poker
+  colors:                       # alternate per layer, render-only
+    - [0.86, 0.70, 0.48, 1.0]
+    - [0.78, 0.60, 0.40, 1.0]
+  target_rgba: [0.85, 0.20, 0.15, 1.0]
+
+tower:
+  center_xy: [0.27, 0.0]   # m
+  layers: 12               # 3 blocks per layer -> 36 blocks, 144 mm tall
+  # layer k (0 = bottom) has its blocks along world x when k is even, along y when k is odd
+  # block names: b<layer>_<i>, i = 0..2 across the layer (along -y / +x)
+
+# The block the arm pushes: centre block of an x-oriented layer. It is pushed along +x by a poker
+# held in the gripper, entering from the tower face nearest the robot.
+target:
+  layer: 4
+  index: 1
+  push: 0.042              # m of poker travel past the tower face (the block sticks out the far side)
+  speed: 0.010             # m/s while pushing
+
+# A thin stick fixed in the gripper (the SO-101 jaws are too wide to poke into a Jenga tower).
+# Defined in the gripper_link frame; it collides only with the world, never with the robot.
+poker:
+  size: [0.006, 0.104, 0.006]     # m, full box size (x = across the jaws, y = along the stick)
+  pos: [-0.0065, -0.040, -0.085]  # m, box centre in gripper_link (rests against the fixed-jaw pad)
+  tip: [-0.0065, -0.092, -0.085]  # m, centre of the front face: the IK point
+  rgba: [0.20, 0.22, 0.25, 1.0]
+
+camera:  # shared viewpoint for both renderers: eye/target in world metres, vertical FOV
+  eye: [0.50, -0.36, 0.22]
+  target: [0.23, 0.0, 0.06]
+  fovy_deg: 45
+  width: 1280
+  height: 720
+  fps: 30

@@ -1,0 +1,64 @@
+# SO-101 x Mini Jenga: one scene, two physics engines (01-mujoco/jenga.py, 03-gazebo/scripts/jenga.py).
+#
+# Not part of the pick-and-place contract (scene.yaml / trajectory.yaml stay untouched). Both
+# engines read every physical number below and nothing else: same block size, mass, friction,
+# layout, poker, timestep and joint trajectory. Whatever still differs in the result comes from
+# the engines themselves (contact model, solver, servo model), which is the point of the demo.
+#
+# Variant: a precarious late-game tower (JENGA_CONFIG=common/jenga_precarious.yaml). Seven layers,
+# one side block already missing in five of them. Statically it still stands: every layer's support
+# covers the centre of mass above it with 10 mm to spare. The arm then pushes the centre block of
+# layer 2 all the way out; the four layers above are left on the -y block alone, 10 mm beside their
+# centre of mass, so the top of the tower MUST fall. How (and which way) it falls is up to the engine:
+# friction from the push also drags the upper layers along +x.
+# (Pushing only part way is not enough: the rigid layer above still spans both blocks.)
+#
+# World frame as in common/SPEC.md: Z up, metres, kg, radians; table top is z = 0.
+
+schema: so101-jenga-v1
+
+physics:
+  timestep: 0.0005         # s. At the contract's 2 ms, MuJoCo's soft contacts (solref 4 ms = 2 dt)
+                           # chatter under the one-sided layers: the tower vibrates and creeps
+                           # ~11 mm before the poker touches it (DART: 0.6 mm). 0.5 ms: ~1 mm.
+  gravity: [0.0, 0.0, -9.81]
+
+block:
+  size: [0.060, 0.020, 0.012]   # m, a 0.8-scale Jenga block (real: 75 x 25 x 15 mm)
+  mass: 0.0086                  # kg (wood, ~600 kg/m^3)
+  friction: 0.4                 # sliding friction, wood on wood; also used for table and poker
+  colors:                       # alternate per layer, render-only
+    - [0.86, 0.70, 0.48, 1.0]
+    - [0.78, 0.60, 0.40, 1.0]
+  target_rgba: [0.85, 0.20, 0.15, 1.0]
+
+tower:
+  center_xy: [0.25, 0.0]   # m (closer than jenga.yaml so the poker reaches through the whole block)
+  layers: 7                # 84 mm tall
+  removed: [b1_0, b2_2, b3_2, b4_0, b5_0]   # 16 blocks left
+  # layer k (0 = bottom) has its blocks along world x when k is even, along y when k is odd
+  # block names: b<layer>_<i>, i = 0..2 across the layer (along -y / +x)
+
+# The block the arm pushes: centre block of an x-oriented layer. It is pushed along +x by a poker
+# held in the gripper, entering from the tower face nearest the robot.
+target:
+  layer: 2
+  index: 1
+  push: 0.066              # m of poker travel past the tower face: the 60 mm block leaves the tower
+  speed: 0.010             # m/s while pushing
+
+# A thin stick fixed in the gripper (the SO-101 jaws are too wide to poke into a Jenga tower).
+# Defined in the gripper_link frame; it collides only with the world, never with the robot.
+poker:
+  size: [0.006, 0.104, 0.006]     # m, full box size (x = across the jaws, y = along the stick)
+  pos: [-0.0065, -0.040, -0.085]  # m, box centre in gripper_link (rests against the fixed-jaw pad)
+  tip: [-0.0065, -0.092, -0.085]  # m, centre of the front face: the IK point
+  rgba: [0.20, 0.22, 0.25, 1.0]
+
+camera:  # shared viewpoint for both renderers: eye/target in world metres, vertical FOV
+  eye: [0.44, -0.30, 0.16]   # closer than jenga.yaml: a short tower, debris spreads towards +x
+  target: [0.24, 0.02, 0.035]
+  fovy_deg: 45
+  width: 1280
+  height: 720
+  fps: 30
