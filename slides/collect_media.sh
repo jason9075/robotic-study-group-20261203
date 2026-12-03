@@ -38,6 +38,11 @@ still() {
 copy 02-mujoco-bevy/failure/explosion.mp4     failure_explosion.mp4
 copy 02-mujoco-bevy/failure/jitter.mp4        failure_jitter.mp4
 
+# Chapter 3: render-pipeline stages of one Bevy frame (just bevy stages)
+for st in wireframe mesh color lighting tonemap; do
+    copy 02-mujoco-bevy/stages/$st.jpg        stage_$st.jpg
+done
+
 # Chapter 6: the five SO-101 demos
 copy 01-mujoco/so101_pick.mp4                 d01_mujoco.mp4
 copy 03-gazebo/so101_pick_gazebo.mp4          d02_gazebo.mp4
