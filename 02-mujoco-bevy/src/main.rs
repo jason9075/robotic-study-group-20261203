@@ -66,6 +66,8 @@ struct Args {
     /// "sim2real" | "bare"; None = sim2real when the props are downloaded, else bare
     dressing: Option<String>,
     overlay: bool,
+    /// render-pipeline stage for the slides: wireframe | mesh | color | lighting | tonemap
+    stage: Option<String>,
     repo_root: PathBuf,
 }
 
@@ -86,6 +88,7 @@ fn parse_args() -> Args {
         camera: "overview".into(),
         dressing: None,
         overlay: true,
+        stage: None,
         repo_root: root.clone(),
     };
     let mut it = std::env::args().skip(1);
@@ -114,6 +117,11 @@ fn parse_args() -> Args {
                 a.dressing = Some(d);
             }
             "--no-overlay" => a.overlay = false,
+            "--stage" => {
+                let st = v();
+                assert!(STAGES.contains(&st.as_str()), "--stage {}", STAGES.join("|"));
+                a.stage = Some(st);
+            }
             "-h" | "--help" => {
                 println!(
                     "so101-bevy-viewer: render link-pose-v1 packets (no physics)\n\
@@ -129,6 +137,7 @@ fn parse_args() -> Args {
                      --camera overview|closeup|jitter|real   initial view (real = the shared webcam, SPEC)\n\
                      --dressing sim2real|bare   set dressing (default: sim2real if assets/props exists)\n\
                      --no-overlay         hide the text overlay (clean \"photo\" frames; H toggles)\n\
+                     --stage S            show one render-pipeline stage: wireframe|mesh|color|lighting|tonemap\n\
                      --auto-orbit         slowly orbit (press O to toggle)"
                 );
                 std::process::exit(0);
@@ -290,7 +299,18 @@ fn main() {
     };
     // AssetServer paths (the dressing's glb props) are repo-relative
     let asset_plugin = AssetPlugin { file_path: args.repo_root.display().to_string(), ..default() };
-    let defaults = DefaultPlugins.set(asset_plugin);
+    let mut defaults = DefaultPlugins.set(asset_plugin);
+    if args.stage.as_deref() == Some("wireframe") {
+        // line polygon mode is a native-only device feature; request it only when it is used
+        defaults = defaults.set(bevy::render::RenderPlugin {
+            render_creation: bevy::render::settings::WgpuSettings {
+                features: bevy::render::render_resource::WgpuFeatures::POLYGON_MODE_LINE,
+                ..default()
+            }
+            .into(),
+            ..default()
+        });
+    }
     if args.offscreen {
         app.add_plugins(defaults.set(window_plugin).disable::<WinitPlugin>())
             .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(1.0 / 60.0)));
@@ -310,6 +330,19 @@ fn main() {
         exit_at: None,
     };
 
+    if let Some(stage) = &args.stage {
+        if stage == "wireframe" {
+            app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default()).insert_resource(
+                bevy::pbr::wireframe::WireframeConfig {
+                    global: true,
+                    default_color: Color::srgb(0.18, 0.2, 0.25),
+                    ..default()
+                },
+            );
+        }
+        app.insert_resource(StageState { name: stage.clone(), ..default() })
+            .add_systems(Update, apply_stage.before(take_scheduled_shots));
+    }
     app.insert_resource(ClearColor(Color::srgb(0.11, 0.12, 0.14)))
         .insert_resource(GlobalAmbientLight { color: Color::WHITE, brightness: 250.0, ..default() })
         .insert_resource(rx)
@@ -1216,5 +1249,110 @@ fn finish(
         exit.write(AppExit::error());
     } else {
         exit.write(AppExit::Success);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// render-pipeline stages (`--stage`, for the slides): the same dressed scene, cut off after one
+// stage of the pipeline. Materials of glTF props arrive late, so every frame rewrites the ones not
+// seen yet.
+
+/// extra exposure (stops) for the lighting / tonemap stages
+const STAGE_EXTRA_STOPS: f32 = 1.5;
+
+const STAGES: [&str; 5] = ["wireframe", "mesh", "color", "lighting", "tonemap"];
+
+#[derive(Resource, Default)]
+struct StageState {
+    name: String,
+    done: std::collections::HashSet<AssetId<StandardMaterial>>,
+    camera_done: bool,
+}
+
+fn apply_stage(
+    mut commands: Commands,
+    mut state: ResMut<StageState>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    cameras: Query<Entity, With<Camera3d>>,
+    mut lights: Query<&mut DirectionalLight>,
+    mut points: Query<&mut PointLight>,
+) {
+    use bevy::render::view::Tonemapping;
+    let stage = state.name.clone();
+    let flat = matches!(stage.as_str(), "wireframe" | "mesh" | "color");
+    if !state.camera_done {
+        for cam in &cameras {
+            let mut e = commands.entity(cam);
+            if flat {
+                // no environment: plain background, no image-based lighting, no screen-space effects
+                e.remove::<bevy::light::Skybox>()
+                    .remove::<bevy::light::GeneratedEnvironmentMapLight>()
+                    .remove::<bevy::pbr::ScreenSpaceAmbientOcclusion>()
+                    .remove::<bevy::pbr::ContactShadows>();
+            }
+            // up to "lighting" the HDR values go to the display unmapped (clipped)
+            if !flat {
+                // lighting / tonemap: the same exposure, opened up so that the HDR highlights the tone
+                // map has to compress are visible (the normal dressed frame uses DRESSED_EV100)
+                e.insert(bevy::camera::Exposure { ev100: DRESSED_EV100 - STAGE_EXTRA_STOPS });
+            }
+            if stage == "tonemap" {
+                e.insert(Tonemapping::default());
+            } else {
+                e.insert((Tonemapping::None, bevy::render::view::DebandDither::Disabled));
+            }
+            state.camera_done = true;
+        }
+        let bg = match stage.as_str() {
+            "wireframe" => Color::srgb(0.97, 0.97, 0.98),
+            "mesh" => Color::srgb(0.55, 0.57, 0.6),
+            _ => Color::srgb(0.85, 0.86, 0.88),
+        };
+        if flat {
+            commands.insert_resource(ClearColor(bg));
+        }
+        if stage == "mesh" {
+            // geometry only: a plain grey clay lit by the key light and some ambient, no shadows
+            commands.insert_resource(GlobalAmbientLight { color: Color::WHITE, brightness: 600.0, ..default() });
+        }
+    }
+    if stage == "mesh" {
+        for mut l in &mut lights {
+            l.shadow_maps_enabled = false;
+            l.contact_shadows_enabled = false;
+        }
+        for mut l in &mut points {
+            l.shadow_maps_enabled = false;
+        }
+    }
+    if !flat {
+        return;
+    }
+    let ids: Vec<_> = materials.ids().filter(|id| !state.done.contains(id)).collect();
+    for id in ids {
+        state.done.insert(id);
+        let Some(mut m) = materials.get_mut(id) else { continue };
+        let keep_alpha = m.base_color.alpha();
+        match stage.as_str() {
+            "wireframe" => {
+                // faces in the background colour hide the back edges; only the lines remain
+                m.base_color = Color::srgb(0.97, 0.97, 0.98);
+                m.base_color_texture = None;
+                m.unlit = true;
+            }
+            "mesh" => {
+                m.base_color = Color::srgb(0.75, 0.75, 0.75);
+                m.base_color_texture = None;
+                m.metallic = 0.0;
+                m.perceptual_roughness = 0.8;
+                m.emissive = LinearRgba::BLACK;
+            }
+            _ => {
+                // colour: albedo (base colour x texture) straight to the screen, no lighting
+                m.unlit = true;
+            }
+        }
+        m.base_color.set_alpha(keep_alpha);
+        m.normal_map_texture = None;
     }
 }

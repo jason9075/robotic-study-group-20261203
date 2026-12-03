@@ -193,7 +193,7 @@ just slides                      # slides/collect_media.sh, then serve on http:/
 ```
 
 Opening `slides/index.html` directly from disk also works once `slides/media/` (git-ignored) is
-filled. Keys: arrows / space to navigate, `N` speaker notes (Traditional Chinese), `P` presenter
+filled. Keys: arrows / space / `I J K L` to navigate, `N` speaker notes (Traditional Chinese), `P` presenter
 window with timer, `F` fullscreen. Slides 6 and 12 are interactive: the discrete-timestep demo
 (Chapter 3) and the coupled vs. decoupled rendering-bottleneck demo (Chapter 5) run in the browser
 with their own integrators; no physics engine is involved. A missing video shows a placeholder

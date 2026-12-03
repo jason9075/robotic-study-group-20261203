@@ -80,6 +80,7 @@ sit outside the arm's reach, and the physics and `run.csv` are untouched.
 
 ```bash
 just shots-sim2real   # -> out/02-mujoco-bevy/sim2real/{real_cam,overview,closeup,real_cam_bare,bare_vs_sim2real}.png
+just stages           # -> out/02-mujoco-bevy/stages/{wireframe,mesh,color,lighting,tonemap}.jpg: one frame per render-pipeline stage (--stage)
 just video-real       # -> out/02-mujoco-bevy/sim2real/real_cam.mp4 (15 s, live MuJoCo, real camera, no overlay)
 just replay --camera real --no-overlay   # window in the webcam view
 just live --dressing bare                # the original undressed look

@@ -124,6 +124,37 @@ math { font-size: 1.15em; }
 .sim-parts .card + .card::before { content: "→"; position: absolute; left: -24px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 30px; font-weight: 700; }
 .sim-loop { grid-column: 2 / 6; border: 2px dashed var(--muted); border-top: none; border-radius: 0 0 14px 14px; padding: 14px 16px 12px; margin-top: -14px; text-align: center; font-size: 22px; color: var(--muted); }
 #solver-steps .card.on { border-color: var(--physics); background: #F8F9FB; opacity: 1; }
+.r2p { gap: 64px; }
+.r2p h3 { font-size: 18px; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 6px; }
+.stages { display: flex; gap: 14px; flex: none; }
+.stages figure { flex: 1; margin: 0; position: relative; }
+.stages figure + figure::before { content: "→"; position: absolute; left: -13px; top: 42%; transform: translate(-50%, -50%); color: var(--muted); font-size: 18px; }
+.stages img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.stages img { transition: transform .25s ease, box-shadow .25s ease; transform-origin: 50% 100%; cursor: zoom-in; position: relative; }
+.stages figure:first-child img { transform-origin: 0 100%; } .stages figure:last-child img { transform-origin: 100% 100%; }
+.stages figure:hover { z-index: 10; } .stages figure:hover::before { opacity: 0; }
+.stages figure:hover img { transform: scale(2.4); box-shadow: 0 18px 48px rgba(46,52,64,.35); }
+.stages figcaption { font-size: 18px; font-weight: 600; margin-top: 6px; text-align: center; }
+.stages figcaption small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-top: 1px; }
+.pipe > div b i { font-style: normal; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--bg); background: var(--render); border-radius: 999px; padding: 0 6px; margin-left: 5px; vertical-align: 2px; }
+.stages figcaption b { font-family: var(--mono); font-size: 14px; color: var(--bg); background: var(--render); border-radius: 999px; padding: 1px 7px; margin-right: 6px; vertical-align: 2px; }
+.stack { display: flex; flex-direction: column; align-items: center; gap: 16px; flex: 1; justify-content: center; }
+.stack .layer { position: relative; width: 100%; background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--muted); border-radius: 10px; padding: 7px 20px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.stack .layer:nth-child(2) { width: 95%; } .stack .layer:nth-child(3) { width: 90%; } .stack .layer:nth-child(4) { width: 85%; } .stack .layer:nth-child(5) { width: 40%; justify-content: center; }
+.stack .layer + .layer::before { content: "↓"; position: absolute; top: -16px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 16px; line-height: 16px; }
+.stack .layer b { font-size: 21px; white-space: nowrap; } .stack .layer span { font-family: var(--mono); font-size: 15px; color: var(--muted); text-align: right; }
+.stack .layer em { font-style: normal; font-family: var(--mono); font-size: 14px; font-weight: 400; color: var(--muted); border: 1px dashed var(--muted); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 3px; }
+.stack .layer.render { border-left-color: var(--render); background: rgba(94,129,172,.12); } .stack .layer.render b { color: var(--render); }
+.stack .layer.opt { border-style: dashed; border-left-style: solid; }
+.stack .layer.gpu { background: var(--text); border-color: var(--text); } .stack .layer.gpu b { color: var(--bg); letter-spacing: .1em; }
+.pipe { display: flex; flex-direction: column; gap: 6px; flex: 1; justify-content: center; position: relative; }
+.pipe > div { position: relative; display: flex; justify-content: space-between; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; border-left-width: 6px; padding: 4px 18px; margin-left: 44px; }
+.pipe > div::before { content: ""; position: absolute; left: -38px; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transform: translateY(-50%); }
+.pipe::before { content: ""; position: absolute; left: 17px; top: 18px; bottom: 18px; width: 2px; background: var(--line); }
+.pipe > div b { font-size: 19px; font-weight: 600; } .pipe > div > span { font-family: var(--mono); font-size: 14px; color: var(--muted); }
+.pipe > div.g { border-left: 6px solid var(--render); }
+.pipe > div.in { border: 2px solid var(--state); border-left-width: 6px; background: rgba(91,138,71,.10); } .pipe > div.in::before { background: var(--state); }
+.pipe > div.out { border: 2px solid var(--sensor); border-left-width: 6px; background: rgba(149,107,143,.10); } .pipe > div.out b { color: var(--sensor); } .pipe > div.out::before { background: var(--sensor); }
 </style>
 </head>
 <body>
@@ -151,7 +182,7 @@ math { font-size: 1.15em; }
 <!-- ================================================================ ROADMAP -->
 <section class="slide" data-chapter="Roadmap">
   <div class="kicker">Roadmap</div>
-  <h2>Fundamentals → Architecture → Demos → Engineering</h2>
+  <h2>Fundamentals → Architecture → Engineering</h2>
   <div class="body">
     <table>
       <tr><th style="width:80px">#</th><th>Chapter</th></tr>
@@ -159,15 +190,13 @@ math { font-size: 1.15em; }
       <tr><td class="mono">02</td><td>Physics Engine Fundamentals</td></tr>
       <tr><td class="mono">03</td><td>Rendering Engine Fundamentals</td></tr>
       <tr><td class="mono">04</td><td>Simulation Loop &amp; Physics Accuracy</td></tr>
-      <tr class="hl"><td class="mono">05</td><td>Simulation Platforms &amp; Live Demos</td></tr>
-      <tr><td class="mono">06</td><td>Engineering Challenges in Hybrid Simulation</td></tr>
-      <tr><td class="mono">07</td><td>Conclusion &amp; Discussion</td></tr>
+      <tr><td class="mono">05</td><td>Engineering Challenges in Hybrid Simulation</td></tr>
+      <tr><td class="mono">06</td><td>Conclusion &amp; Discussion</td></tr>
     </table>
   </div>
   <aside class="notes">
-    1–4 章：理論基礎；第 2 章結尾有兩個原生平台 Demo（MuJoCo、Gazebo）。
-    第 5 章：其餘 Demo，驗證物理與渲染可以拆開、組合、替換。
-    第 6 章：自建模擬器踩過的坑。第 7 章：總結與討論。
+    1–4 章：理論基礎。第 2 章結尾：原生平台 MuJoCo、Gazebo；第 3 章結尾：物理與渲染拆開、組合、替換的 Demo。
+    第 5 章：自建模擬器踩過的坑。第 6 章：總結與討論。
   </aside>
 </section>
 
@@ -349,7 +378,7 @@ math { font-size: 1.15em; }
 </section>
 
 <section class="slide" data-chapter="02 · Physics Engine Fundamentals">
-  <div class="kicker">Demo 01 · <span class="c-physics">MuJoCo</span> + <span class="c-render">Built-in Viewer</span></div>
+  <div class="kicker">02 · <span class="c-physics">MuJoCo</span> + <span class="c-render">Built-in Viewer</span></div>
   <h2>MuJoCo Native</h2>
   <div class="body row">
     <div class="media" style="flex:2.2"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">out/01-mujoco/so101_pick.mp4</div></div>
@@ -365,7 +394,7 @@ math { font-size: 1.15em; }
 </section>
 
 <section class="slide" data-chapter="02 · Physics Engine Fundamentals">
-  <div class="kicker">Demo 02 · <span class="c-physics">DART</span> + <span class="c-render">Ogre2</span></div>
+  <div class="kicker">02 · <span class="c-physics">DART</span> + <span class="c-render">Ogre2</span></div>
   <h2>Gazebo Harmonic</h2>
   <div class="body row">
     <div class="media" style="flex:2.2"><video data-src="media/d02_gazebo.mp4" muted loop playsinline controls></video><div class="cap">out/03-gazebo/so101_pick_gazebo.mp4</div></div>
@@ -384,36 +413,46 @@ math { font-size: 1.15em; }
 <section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
   <div class="kicker">03 · Rendering Engine Fundamentals</div>
   <h2>From simulation state to pixels</h2>
-  <div class="body row">
-<pre class="diagram">  Robotics Simulator
-          │
-  <span class="c-render">Rendering Engine</span>
-  (Bevy / Unreal / RTX)
-          │
-  Graphics Abstraction <span class="c-muted">(optional)</span>
-  (wgpu)
-          │
-  Graphics API
-  (Vulkan / Metal / Direct3D / OpenGL)
-          │
-         GPU</pre>
-<pre class="diagram">  3D Geometry + <span class="c-state">poses from physics</span>
-        ↓
-  Model / View / Projection
-        ↓
-  Vertex Processing
-        ↓
-  Rasterization
-        ↓
-  Fragment Shading  (materials, lights)
-        ↓
-  Post-processing   (tone map, TAA)
-        ↓
-  <span class="c-sensor">Camera Image</span></pre>
+  <div class="body col" style="gap:22px">
+  <div class="row r2p grow">
+    <div class="col">
+      <h3>Software stack</h3>
+      <div class="stack">
+        <div class="layer"><b>Robotics Simulator</b><span>MuJoCo · Gazebo · Isaac Sim</span></div>
+        <div class="layer render"><b>Rendering Engine</b><span>Bevy · Unreal · RTX</span></div>
+        <div class="layer opt"><b>Graphics Abstraction <em>optional</em></b><span>wgpu</span></div>
+        <div class="layer"><b>Graphics API</b><span>Vulkan · Metal · Direct3D · OpenGL</span></div>
+        <div class="layer gpu"><b>GPU</b></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>Raster pipeline <span class="c-muted" style="font-weight:400">· every frame</span></h3>
+      <div class="pipe">
+        <div class="in"><b>3D geometry + <span class="c-state">poses from physics</span></b></div>
+        <div><b>Model / View / Projection</b><span>place objects, camera</span></div>
+        <div class="g"><b>Vertex processing</b><span>transform vertices</span></div>
+        <div class="g"><b>Rasterization <i>1</i><i>2</i></b><span>triangles → fragments</span></div>
+        <div class="g"><b>Fragment shading <i>3</i><i>4</i></b><span>materials, lights</span></div>
+        <div class="g"><b>Post-processing <i>5</i></b><span>tone map, TAA</span></div>
+        <div class="out"><b>Camera image</b><span>RGB · depth · segmentation</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="stages">
+    <figure><img data-src="media/stage_wireframe.jpg" alt="wireframe"><figcaption><b>1</b> Wireframe<small>triangle edges</small></figcaption></figure>
+    <figure><img data-src="media/stage_mesh.jpg" alt="mesh"><figcaption><b>2</b> Mesh<small>grey shading, shape only</small></figcaption></figure>
+    <figure><img data-src="media/stage_color.jpg" alt="albedo"><figcaption><b>3</b> Albedo<small>color + texture, unlit</small></figcaption></figure>
+    <figure><img data-src="media/stage_lighting.jpg" alt="lighting"><figcaption><b>4</b> Lighting<small>HDR, clipped</small></figcaption></figure>
+    <figure><img data-src="media/stage_tonemap.jpg" alt="tone map"><figcaption><b>5</b> Tone map<small>HDR → display range</small></figcaption></figure>
+  </div>
   </div>
   <aside class="notes">
     層次：模擬器 → 渲染引擎 →（wgpu 等抽象層）→ Vulkan / Metal / D3D → GPU。Bevy Demo 走 Bevy → wgpu → Vulkan。
     光柵化 pipeline：唯一來自物理的輸入是每個物體的 pose（綠色），其餘都是渲染自己的資料。[R3]
+    下排：Bevy 同一幀（t = 8.0 s）停在不同階段。
+    編號對應右側 pipeline 的步驟。Wireframe、Mesh 是 debug view，不是 GPU 真正輸出的階段。
+    Wireframe：只有三角形邊；Mesh：灰色加簡單打光，只看形狀；Albedo：表面底色（貼圖或單一顏色），不打光；Lighting：PBR 光源、陰影、HDRI 環境光，未 tone map，亮處直接截斷、顏色過飽和；Tone map：HDR 壓回螢幕範圍。
+    Lighting 與 Tone map 兩張曝光相同，比 Demo 畫面亮 1.5 檔，讓截斷看得出來。
   </aside>
 </section>
 
@@ -430,7 +469,147 @@ math { font-size: 1.15em; }
   <aside class="notes">
     對機器人而言 renderer 也是感測器：RGB、深度、分割、法向量，以及相機內外參與雜訊模擬。
     圖：同一 webcam 視角、同一場景描述（common/scene.yaml）、同一條軌跡，三個 renderer 的輸出。物理狀態幾乎相同，外觀差很多。
-    Wireframe / Basic / PBR / Ray tracing 四格比較，可用 MuJoCo 原生畫面（Demo 01）補 Basic shading。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · <span class="c-physics">DART</span> → UDP → <span class="c-render">Unreal Engine 5.8</span></div>
+  <h2>Gazebo + Unreal — hybrid rendering</h2>
+  <div class="body col">
+    <div class="row grow">
+      <div class="media" style="flex:1.25"><video data-src="media/d03_unreal_matched.mp4" muted loop playsinline controls></video><div class="cap">scene = matched</div></div>
+      <div class="col">
+        <div class="card"><h3>Pipeline</h3><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws. Unit and axis conversion happen at the renderer boundary.</p></div>
+        <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.3 mm</span></p></div>
+      </div>
+    </div>
+    <div class="media" style="height:250px; flex:none"><video data-src="media/d03_unreal_modes.mp4" muted loop playsinline controls></video><div class="cap">matched · render-only (visible, not touchable) · physics-only (touchable, not visible)</div></div>
+  </div>
+  <aside class="notes">
+    物理是 Gazebo 的 DART，畫面交給 Unreal。Gazebo 以 UDP 送出每個 link 的 pose（link-pose-v1），Unreal 只負責畫。座標與單位在 Unreal 邊界轉換（公尺 → 公分、右手 → 左手）。
+    下方三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有，看得到、夾不起來；physics-only 只有 Gazebo 有，夾得起來、看不到。這就是 asset correspondence 問題。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · <span class="c-physics">PhysX (TGS)</span> + <span class="c-render">Omniverse RTX</span></div>
+  <h2>Isaac Sim — integrated platform</h2>
+  <div class="body row">
+    <div class="media" style="flex:1.6"><video data-src="media/d04_isaac.mp4" muted loop playsinline controls></video><div class="cap">out/05-isaac/so101_pick.mp4</div></div>
+    <div class="col">
+      <div class="media grow"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline controls></video><div class="cap">sim2real dressing, webcam view</div></div>
+      <div class="card"><p class="small" style="margin:0">PhysX and RTX share one USD stage. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，整合式架構的代表。不需自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
+    現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · <span class="c-physics">MuJoCo</span> → UDP → <span class="c-render">Bevy 0.20.1 (wgpu)</span></div>
+  <h2>MuJoCo + Bevy — renderer replacement</h2>
+  <div class="body row">
+    <div class="media" style="flex:1.6"><video data-src="media/d05_bevy.mp4" muted loop playsinline controls></video><div class="cap">out/02-mujoco-bevy/demo.mp4</div></div>
+    <div class="col">
+      <div class="media grow"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">same physics: MuJoCo Native</div></div>
+      <div class="card"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses. Rust → wgpu → Vulkan.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    物理與 MuJoCo Native 相同（右上重播其錄影），只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    路線：Rust → wgpu → Vulkan，也是自建模擬器最後採用的方向。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Same Physics, Different Renderers — and the reverse</div>
+  <h2>Swap one side, measure the other</h2>
+  <div class="body row">
+    <div class="col" style="flex:1.2">
+      <div class="media grow"><img data-src="media/unreal_two_physics.jpg" alt="Same Unreal renderer, two physics sources"></div>
+      <p class="tiny" style="margin:0">Same Unreal renderer fed by two physics sources at t ≈ 8.2 s: Gazebo DART (left), MuJoCo (right).</p>
+    </div>
+    <div class="col">
+      <table>
+        <tr><th>Run</th><th class="num">xy err</th><th class="num">arm RMS</th></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">0.0 mm</td><td class="num">0.0076 rad</td></tr>
+        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.4 mm</td><td class="num">0.00003 rad</td></tr>
+        <tr><td>DART → <span class="c-render">Unreal</span></td><td class="num">0.3 mm</td><td class="num">0.00000 rad</td></tr>
+        <tr><td class="c-physics">Isaac PhysX</td><td class="num">0.4 mm</td><td class="num">0.0074 rad</td></tr>
+      </table>
+      <p class="tiny" style="margin:0">Measured locally (headless runs, <span class="mono">out/compare/summary.md</span>). Arm RMS = joint tracking error over 5 arm joints. MuJoCo and PhysX use PD position servos; Gazebo uses a velocity servo.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    同一個 Unreal renderer 餵兩種物理（DART、MuJoCo），畫面幾乎一樣，因為渲染只看 pose。
+    右表實測：四種組合都把方塊放到目標 1 mm 內。關節追蹤誤差的差異來自伺服模式（PD position servo vs. velocity servo），與 renderer 無關。
+    DART → Unreal 與 DART 本身幾乎一樣：換 renderer 沒改到物理。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Bonus — Contact-rich Scene</div>
+  <h2>Arm vs. block wall</h2>
+  <div class="body col">
+    <div class="row grow">
+      <div class="media"><video data-src="media/wall_bevy.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo → Bevy</div></div>
+      <div class="media"><video data-src="media/wall_unreal.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo → Unreal</div></div>
+      <div class="media"><video data-src="media/wall_isaac.mp4" muted loop playsinline controls></video><div class="cap">Isaac PhysX + RTX</div></div>
+    </div>
+    <p class="small" style="margin:0">Twelve blocks, four columns, three layers (<span class="mono">common/wall.yaml</span>). Bevy and Unreal receive every block pose from MuJoCo; Isaac simulates the same layout and joint trajectory with PhysX — so the falling pattern differs.</p>
+  </div>
+  <aside class="notes">
+    手臂掃過 12 塊積木牆。左邊兩個 renderer 用同一份 MuJoCo 物理，倒塌方式完全相同；右邊 Isaac 用 PhysX，同樣初始條件與軌跡，倒法不同。
+    接觸豐富的場景會放大物理引擎的差異。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Bonus — Same Robot, Different Physics</div>
+  <h2>Husky A300 skid-steer: where the engines disagree</h2>
+  <div class="body row">
+    <div class="col" style="flex:1.25">
+      <div class="media grow"><img data-src="media/compare_husky.jpg" alt="Husky path, heading and wheel rates"></div>
+    </div>
+    <div class="col">
+      <table>
+        <tr><th>Flat ground</th><th class="num">straight end x</th><th class="num">final yaw</th></tr>
+        <tr><td class="c-physics">DART</td><td class="num">1.467 m</td><td class="num">37.67°</td></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">1.463 m</td><td class="num">23.47°</td></tr>
+        <tr><td class="c-physics">PhysX</td><td class="num">1.465 m</td><td class="num">48.77°</td></tr>
+      </table>
+      <p class="small" style="margin:0">Straight driving agrees within 4 mm. Turning on the spot needs longitudinal grip and lateral slip at once — the contact solvers diverge by 25°.</p>
+      <p class="tiny" style="margin:0">Measured locally, <span class="mono">husky-outdoor</span> branch. No real-robot measurement: we cannot say which one is right.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    同一份 Clearpath Husky A300 URDF、同一組輪速指令、三個物理引擎：直線終點差不到 4 mm，原地轉向後航向差 25 度。
+    原地轉向同時需要縱向抓地與側向滑移，是各家 contact / friction 模型差最多的地方。
+    沒有實機數據，無法判斷誰對；需要 system identification。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
+  <div class="kicker">03 · Bonus — Same Tower, Different Physics</div>
+  <h2>SO-101 × Mini Jenga: a tower that must fall</h2>
+  <div class="body col">
+    <div class="media grow"><video data-src="media/jenga_side_by_side.mp4" muted loop playsinline controls></video></div>
+    <div class="row" style="flex:0 0 auto; align-items:flex-start">
+      <table style="flex:1.2">
+        <tr><th></th><th class="num">drift before touch</th><th class="num">collapse at push</th><th class="num">fallen</th></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">1.0 mm</td><td class="num">37 mm</td><td class="num">9 / 15</td></tr>
+        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.15 mm</td><td class="num">36 mm</td><td class="num">9 / 15</td></tr>
+      </table>
+      <p class="small" style="flex:1; margin:0">Same 16-block tower, block size, mass, friction 0.4, poker and joint trajectory, dt 0.5 ms (<span class="mono">common/jenga_precarious.yaml</span>). Both engines agree it falls and when; they disagree on how: DART topples as a slab, MuJoCo crumbles.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    7 層 Mini Jenga，其中 5 層各先拿掉一塊；靜力上仍站得住（重心留 10 mm 餘裕）。撥桿把第 2 層中間那塊推出，上方四層只剩單側支撐，必倒。
+    兩個引擎讀同一份 yaml：尺寸、質量、摩擦、軌跡、timestep 全相同。何時倒一致（推約 36 mm），怎麼倒不同：DART 整片倒下，MuJoCo 散成一堆。
+    timestep 2 ms 時，MuJoCo 的軟接觸在單側支撐的積木上會顫動，碰到前塔已漂移約 11 mm；改 0.5 ms 後約 1 mm。DART 是硬接觸，沒有這個現象。
+    計算成本：20 s 模擬，MuJoCo 物理 12 s；Gazebo 含相機約 4 分鐘。DART 預設 Dantzig LCP 是精確解，接觸點多時很慢；36 塊完整塔（dt 2 ms）只有約 0.005 倍即時。PGS 快 20 倍，但塔在碰到前就自己倒了。
   </aside>
 </section>
 
@@ -545,162 +724,8 @@ math { font-size: 1.15em; }
 </section>
 
 <!-- ================================================================ CH5 -->
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">05 · Simulation Platforms &amp; Live Demos</div>
-  <h2>One arm, three physics engines, five renderers</h2>
-  <div class="body row">
-    <div class="col" style="flex:1.4">
-      <table>
-        <tr><th>Demo</th><th class="c-physics">Physics</th><th class="c-render">Rendering</th><th>Purpose</th></tr>
-        <tr><td>01 MuJoCo Native</td><td>MuJoCo 4.0.1</td><td>Built-in Viewer</td><td class="c-muted">Lightweight robotics simulation (Ch 2)</td></tr>
-        <tr><td>02 Gazebo Harmonic</td><td>DART</td><td>Ogre2</td><td class="c-muted">Native robotics simulation (Ch 2)</td></tr>
-        <tr><td>03 Gazebo + Unreal</td><td>DART</td><td>Unreal Engine 5.8</td><td class="c-muted">Hybrid rendering, asset correspondence</td></tr>
-        <tr><td>04 Isaac Sim</td><td>PhysX (TGS)</td><td>Omniverse RTX</td><td class="c-muted">Integrated high-fidelity platform</td></tr>
-        <tr><td>05 MuJoCo + Bevy</td><td>MuJoCo 4.0.1</td><td>Bevy 0.20.1</td><td class="c-muted">Renderer replacement, unchanged physics</td></tr>
-      </table>
-      <p class="small">Task: pick a cube and place it on the green target. Shared trajectory, physics step 2 ms (500 Hz), every run logs a CSV.</p>
-    </div>
-<pre class="diagram" style="flex:.75">MuJoCo Physics
-  ├── Built-in Viewer  [01]
-  └── Bevy Renderer    [05]
-
-DART (Gazebo Harmonic)
-  ├── Ogre2            [02]
-  └── Unreal Engine    [03]
-
-PhysX
-  └── Omniverse RTX    [04]</pre>
-  </div>
-  <aside class="notes">
-    五組 Demo：同一支 SO-101、同一條軌跡（common/trajectory.yaml）、物理步長 2 ms。
-    樹狀圖：Demo 03 重用 Demo 02 的物理，Demo 05 重用 Demo 01 的物理。Demo 01、02 在第 2 章展示。
-    投影片以名稱稱呼 Demo，和 repo 資料夾編號（01-mujoco … 05-isaac）不同。
-  </aside>
-</section>
-
-
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">Demo 03 · <span class="c-physics">DART</span> → UDP → <span class="c-render">Unreal Engine 5.8</span></div>
-  <h2>Gazebo + Unreal — hybrid rendering</h2>
-  <div class="body col">
-    <div class="row grow">
-      <div class="media" style="flex:1.25"><video data-src="media/d03_unreal_matched.mp4" muted loop playsinline controls></video><div class="cap">scene = matched</div></div>
-      <div class="col">
-        <div class="card"><h3>Pipeline</h3><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws. Unit and axis conversion happen at the renderer boundary.</p></div>
-        <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.3 mm</span></p></div>
-      </div>
-    </div>
-    <div class="media" style="height:250px; flex:none"><video data-src="media/d03_unreal_modes.mp4" muted loop playsinline controls></video><div class="cap">matched · render-only (visible, not touchable) · physics-only (touchable, not visible)</div></div>
-  </div>
-  <aside class="notes">
-    物理是 Gazebo 的 DART，畫面交給 Unreal。Gazebo 以 UDP 送出每個 link 的 pose（link-pose-v1），Unreal 只負責畫。座標與單位在 Unreal 邊界轉換（公尺 → 公分、右手 → 左手）。
-    下方三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有，看得到、夾不起來；physics-only 只有 Gazebo 有，夾得起來、看不到。這就是 asset correspondence 問題。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">Demo 04 · <span class="c-physics">PhysX (TGS)</span> + <span class="c-render">Omniverse RTX</span></div>
-  <h2>Isaac Sim — integrated platform</h2>
-  <div class="body row">
-    <div class="media" style="flex:1.6"><video data-src="media/d04_isaac.mp4" muted loop playsinline controls></video><div class="cap">out/05-isaac/so101_pick.mp4</div></div>
-    <div class="col">
-      <div class="media grow"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline controls></video><div class="cap">sim2real dressing, webcam view</div></div>
-      <div class="card"><p class="small" style="margin:0">PhysX and RTX share one USD stage. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
-    </div>
-  </div>
-  <aside class="notes">
-    Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，整合式架構的代表。不需自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
-    現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">Demo 05 · <span class="c-physics">MuJoCo</span> → UDP → <span class="c-render">Bevy 0.20.1 (wgpu)</span></div>
-  <h2>MuJoCo + Bevy — renderer replacement</h2>
-  <div class="body row">
-    <div class="media" style="flex:1.6"><video data-src="media/d05_bevy.mp4" muted loop playsinline controls></video><div class="cap">out/02-mujoco-bevy/demo.mp4</div></div>
-    <div class="col">
-      <div class="media grow"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">same physics: Demo 01</div></div>
-      <div class="card"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses. Rust → wgpu → Vulkan.</p></div>
-    </div>
-  </div>
-  <aside class="notes">
-    物理與 Demo 01 相同（右上重播 Demo 01），只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
-    路線：Rust → wgpu → Vulkan，也是自建模擬器最後採用的方向。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">05 · Same Physics, Different Renderers — and the reverse</div>
-  <h2>Swap one side, measure the other</h2>
-  <div class="body row">
-    <div class="col" style="flex:1.2">
-      <div class="media grow"><img data-src="media/unreal_two_physics.jpg" alt="Same Unreal renderer, two physics sources"></div>
-      <p class="tiny" style="margin:0">Same Unreal renderer fed by two physics sources at t ≈ 8.2 s: Gazebo DART (left), MuJoCo (right).</p>
-    </div>
-    <div class="col">
-      <table>
-        <tr><th>Run</th><th class="num">xy err</th><th class="num">arm RMS</th></tr>
-        <tr><td class="c-physics">MuJoCo</td><td class="num">0.0 mm</td><td class="num">0.0076 rad</td></tr>
-        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.4 mm</td><td class="num">0.00003 rad</td></tr>
-        <tr><td>DART → <span class="c-render">Unreal</span></td><td class="num">0.3 mm</td><td class="num">0.00000 rad</td></tr>
-        <tr><td class="c-physics">Isaac PhysX</td><td class="num">0.4 mm</td><td class="num">0.0074 rad</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">Measured locally (headless runs, <span class="mono">out/compare/summary.md</span>). Arm RMS = joint tracking error over 5 arm joints. MuJoCo and PhysX use PD position servos; Gazebo uses a velocity servo.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    同一個 Unreal renderer 餵兩種物理（DART、MuJoCo），畫面幾乎一樣，因為渲染只看 pose。
-    右表實測：四種組合都把方塊放到目標 1 mm 內。關節追蹤誤差的差異來自伺服模式（PD position servo vs. velocity servo），與 renderer 無關。
-    DART → Unreal 與 DART 本身幾乎一樣：換 renderer 沒改到物理。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">05 · Bonus — Contact-rich Scene</div>
-  <h2>Arm vs. block wall</h2>
-  <div class="body col">
-    <div class="row grow">
-      <div class="media"><video data-src="media/wall_bevy.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo → Bevy</div></div>
-      <div class="media"><video data-src="media/wall_unreal.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo → Unreal</div></div>
-      <div class="media"><video data-src="media/wall_isaac.mp4" muted loop playsinline controls></video><div class="cap">Isaac PhysX + RTX</div></div>
-    </div>
-    <p class="small" style="margin:0">Twelve blocks, four columns, three layers (<span class="mono">common/wall.yaml</span>). Bevy and Unreal receive every block pose from MuJoCo; Isaac simulates the same layout and joint trajectory with PhysX — so the falling pattern differs.</p>
-  </div>
-  <aside class="notes">
-    手臂掃過 12 塊積木牆。左邊兩個 renderer 用同一份 MuJoCo 物理，倒塌方式完全相同；右邊 Isaac 用 PhysX，同樣初始條件與軌跡，倒法不同。
-    接觸豐富的場景會放大物理引擎的差異。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Platforms & Live Demos">
-  <div class="kicker">05 · Bonus — Same Robot, Different Physics</div>
-  <h2>Husky A300 skid-steer: where the engines disagree</h2>
-  <div class="body row">
-    <div class="col" style="flex:1.25">
-      <div class="media grow"><img data-src="media/compare_husky.jpg" alt="Husky path, heading and wheel rates"></div>
-    </div>
-    <div class="col">
-      <table>
-        <tr><th>Flat ground</th><th class="num">straight end x</th><th class="num">final yaw</th></tr>
-        <tr><td class="c-physics">DART</td><td class="num">1.467 m</td><td class="num">37.67°</td></tr>
-        <tr><td class="c-physics">MuJoCo</td><td class="num">1.463 m</td><td class="num">23.47°</td></tr>
-        <tr><td class="c-physics">PhysX</td><td class="num">1.465 m</td><td class="num">48.77°</td></tr>
-      </table>
-      <p class="small" style="margin:0">Straight driving agrees within 4 mm. Turning on the spot needs longitudinal grip and lateral slip at once — the contact solvers diverge by 25°.</p>
-      <p class="tiny" style="margin:0">Measured locally, <span class="mono">husky-outdoor</span> branch. No real-robot measurement: we cannot say which one is right.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    同一份 Clearpath Husky A300 URDF、同一組輪速指令、三個物理引擎：直線終點差不到 4 mm，原地轉向後航向差 25 度。
-    原地轉向同時需要縱向抓地與側向滑移，是各家 contact / friction 模型差最多的地方。
-    沒有實機數據，無法判斷誰對；需要 system identification。
-  </aside>
-</section>
-
-<!-- ================================================================ CH6 -->
-<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
-  <div class="kicker">06 · Lessons from Building a Camera-based Vehicle Simulator</div>
+<section class="slide" data-chapter="05 · Hybrid Simulation Challenges">
+  <div class="kicker">05 · Lessons from Building a Camera-based Vehicle Simulator</div>
   <h2>The journey: pick two of three</h2>
   <div class="body col">
     <table>
@@ -726,8 +751,8 @@ PhysX
   </aside>
 </section>
 
-<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
-  <div class="kicker">06 · The Breaking Point</div>
+<section class="slide" data-chapter="05 · Hybrid Simulation Challenges">
+  <div class="kicker">05 · The Breaking Point</div>
   <h2>Assets without physics</h2>
   <div class="body row">
     <div class="col">
@@ -755,8 +780,8 @@ PhysX
   </aside>
 </section>
 
-<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
-  <div class="kicker">06 · What Else Broke</div>
+<section class="slide" data-chapter="05 · Hybrid Simulation Challenges">
+  <div class="kicker">05 · What Else Broke</div>
   <h2>Every seam needs a contract</h2>
   <div class="body col">
     <table>
@@ -776,8 +801,8 @@ PhysX
   </aside>
 </section>
 
-<section class="slide" data-chapter="06 · Hybrid Simulation Challenges">
-  <div class="kicker">06 · Resolution</div>
+<section class="slide" data-chapter="05 · Hybrid Simulation Challenges">
+  <div class="kicker">05 · Resolution</div>
   <h2>Single Source of Truth</h2>
   <div class="body row">
 <pre class="diagram" style="flex:.8">     OpenUSD Stage  (Authoring)
@@ -804,16 +829,16 @@ PhysX
   </aside>
 </section>
 
-<!-- ================================================================ CH7 -->
-<section class="slide" data-chapter="07 · Conclusion">
-  <div class="kicker">07 · Conclusion &amp; Discussion</div>
+<!-- ================================================================ CH6 -->
+<section class="slide" data-chapter="06 · Conclusion">
+  <div class="kicker">06 · Conclusion &amp; Discussion</div>
   <h2>Four engineering principles</h2>
   <div class="body col">
     <table>
       <tr><th>Principle</th><th>Description</th><th>Seen in</th></tr>
       <tr><td>Separation of Concerns</td><td>Physics and rendering have different responsibilities</td><td class="c-muted">Ch 1 · 3</td></tr>
-      <tr><td>Replaceable Backends</td><td>Abstract interfaces make simulators swappable</td><td class="c-muted">Ch 5 demos</td></tr>
-      <tr><td>Single Source of Truth</td><td>Keep the world state consistent across engines</td><td class="c-muted">Ch 6</td></tr>
+      <tr><td>Replaceable Backends</td><td>Abstract interfaces make simulators swappable</td><td class="c-muted">Ch 3 demos</td></tr>
+      <tr><td>Single Source of Truth</td><td>Keep the world state consistent across engines</td><td class="c-muted">Ch 5</td></tr>
       <tr><td>Simulation Fidelity</td><td>Physics, visual and temporal accuracy are validated separately</td><td class="c-muted">Ch 2 · 4</td></tr>
     </table>
     <div class="card" style="margin-top:auto">
@@ -827,7 +852,7 @@ PhysX
   </aside>
 </section>
 
-<section class="slide title-slide" data-chapter="07 · Conclusion">
+<section class="slide title-slide" data-chapter="06 · Conclusion">
   <div style="font-size:54px; line-height:1.45; font-weight:600">
     <div><span class="c-physics">Physics</span> determines behavior.</div>
     <div><span class="c-render">Rendering</span> determines appearance.</div>
@@ -939,14 +964,16 @@ function show(i) {
 
 document.addEventListener("keydown", e => {
   if (e.target.matches("input, select, textarea")) return;
-  const k = e.key;
-  if (["ArrowRight", "PageDown", " ", "ArrowDown"].includes(k)) { e.preventDefault(); show(cur + 1); }
-  else if (["ArrowLeft", "PageUp", "ArrowUp"].includes(k)) { e.preventDefault(); show(cur - 1); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  // i j k l act like the arrow keys (i up, j left, k down, l right)
+  if (["ArrowRight", "PageDown", " ", "ArrowDown", "l", "k"].includes(k)) { e.preventDefault(); show(cur + 1); }
+  else if (["ArrowLeft", "PageUp", "ArrowUp", "j", "i"].includes(k)) { e.preventDefault(); show(cur - 1); }
   else if (k === "Home") show(0);
   else if (k === "End") show(slides.length - 1);
-  else if (k === "n" || k === "N") document.getElementById("notes-overlay").classList.toggle("show");
-  else if (k === "f" || k === "F") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
-  else if (k === "p" || k === "P") openPresenter();
+  else if (k === "n") document.getElementById("notes-overlay").classList.toggle("show");
+  else if (k === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (k === "p") openPresenter();
 });
 
 // ---------------------------------------------------------------- presenter window
@@ -965,8 +992,10 @@ function openPresenter() {
   presenter.document.getElementById("pv").onclick = () => show(cur - 1);
   presenter.document.getElementById("nx").onclick = () => show(cur + 1);
   presenter.document.addEventListener("keydown", e => {
-    if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); show(cur + 1); }
-    if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (["ArrowRight", "PageDown", " ", "l", "k"].includes(k)) { e.preventDefault(); show(cur + 1); }
+    if (["ArrowLeft", "PageUp", "j", "i"].includes(k)) { e.preventDefault(); show(cur - 1); }
   });
   updatePresenter();
 }
