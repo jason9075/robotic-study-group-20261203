@@ -65,6 +65,24 @@ tr.hl td { background: rgba(94,129,172,.12); }
 pre.diagram { font-family: var(--mono); font-size: 21px; line-height: 1.35; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 26px; margin: 0; white-space: pre; overflow: hidden; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
 .card h3 { margin-bottom: 8px; }
+/* "Assets without physics": two worlds, their mismatch, the two ways out */
+.worlds { display: flex; gap: 14px; }
+.worlds .w { flex: 1; background: var(--panel); border: 1px solid var(--line); border-top: 5px solid currentColor; border-radius: 10px; padding: 12px 16px 14px; }
+.worlds .w h4 { margin: 0 0 10px; font-size: 21px; }
+.worlds .w h4 small { font-weight: 400; font-size: 16px; color: var(--muted); margin-left: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { font-size: 17px; padding: 3px 11px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--text); }
+.chips span.none { border-style: dashed; color: var(--muted); }
+.clash { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 10px; background: rgba(191,97,106,.10); border: 1px solid rgba(191,97,106,.45); font-size: 20px; }
+.clash b { color: var(--warn); }
+.ways { display: flex; gap: 14px; }
+.ways .opt { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; position: relative; }
+.ways .opt.pick { border: 2px solid var(--render); background: rgba(94,129,172,.10); }
+.ways .opt .t { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+.ways .opt .c { font-size: 17px; color: var(--muted); }
+.ways .opt .c::before { content: "Cost · "; font-family: var(--mono); font-size: 14px; letter-spacing: .05em; text-transform: uppercase; }
+.ways .opt .tag { position: absolute; top: -11px; right: 12px; font-family: var(--mono); font-size: 13px; padding: 1px 8px; border-radius: 999px; background: var(--render); color: #fff; }
+.seq { display: block; width: 100%; height: auto; }
 .pill { display: inline-block; font-family: var(--mono); font-size: 16px; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
 
 .media { position: relative; background: #2E3440; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; min-height: 0; }
@@ -111,6 +129,25 @@ canvas.sim { width: 100%; background: #F8F9FB; border: 1px solid var(--line); bo
 #notes-overlay { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: rgba(236,239,244,.97); border-top: 2px solid var(--render); box-shadow: 0 -6px 24px rgba(46,52,64,.15); padding: 16px 24px; font-size: 20px; line-height: 1.6; display: none; z-index: 20; font-family: var(--sans); white-space: pre-line; }
 #notes-overlay.show { display: block; }
 
+/* Touch navigation and the phone's notes view */
+html { overscroll-behavior-x: none; }
+#viewport, #notes-reader { touch-action: pan-y pinch-zoom; }
+#touch-nav { display: none; }
+#touch-nav button, #touch-nav a, #notes-back, #notes-follow:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 600 16px var(--sans); text-decoration: none; touch-action: manipulation; }
+#touch-nav button:disabled { opacity: .45; }
+@media (pointer: coarse) {
+  html:not(.reading-notes) #viewport { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  html:not(.reading-notes) #touch-nav { display: flex; justify-content: center; gap: 8px; position: fixed; inset: auto 0 0; background: var(--panel); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+}
+html.reading-notes, .reading-notes body { height: auto; min-height: 100%; background: var(--bg); overflow: auto; }
+.reading-notes #viewport { display: none; }
+#notes-reader { max-width: 44rem; margin: 0 auto; padding: 20px; }
+#notes-reader header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#notes-status, #notes-position { color: var(--muted); font-size: 15px; }
+#notes-position { margin: 24px 0 4px; }
+#notes-title { font-size: 24px; line-height: 1.3; margin: 0 0 16px; }
+#notes-text { border-top: 1px solid var(--line); padding-top: 16px; font-size: 20px; line-height: 1.65; white-space: pre-line; }
+
 math { font-size: 1.15em; }
 #solver-steps .card { padding: 10px 16px; cursor: pointer; opacity: .7; }
 .sim-parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 26px; flex-shrink: 0; }
@@ -134,6 +171,19 @@ math { font-size: 1.15em; }
 .stages figure:first-child img { transform-origin: 0 100%; } .stages figure:last-child img { transform-origin: 100% 100%; }
 .stages figure:hover { z-index: 10; } .stages figure:hover::before { opacity: 0; }
 .stages figure:hover img { transform: scale(2.4); box-shadow: 0 18px 48px rgba(46,52,64,.35); }
+.media.zoom { overflow: visible; }
+.media.zoom img { width: auto; height: auto; max-width: 100%; max-height: 100%; position: relative; transition: transform .25s ease, box-shadow .25s ease; transform-origin: 0 50%; cursor: zoom-in; }
+.media.zoom:hover { z-index: 10; }
+.media.zoom:hover img { transform: scale(1.55); box-shadow: 0 18px 48px rgba(46,52,64,.35); }
+.vzoom { display: flex; gap: 20px; align-items: center; }
+.vzoom .media { flex: 1; aspect-ratio: 16 / 9; transition: transform .25s ease, box-shadow .25s ease; transform-origin: 50% 50%; cursor: zoom-in; }
+.vzoom .media:first-child { transform-origin: 0 50%; } .vzoom .media:last-child { transform-origin: 100% 50%; }
+.vzoom .media:hover { transform: scale(2.2); z-index: 10; box-shadow: 0 18px 48px rgba(46,52,64,.35); }
+.vzoom .media:hover .cap { font-size: 8px; }
+/* webcam (16:9) + gripper camera (4:3) at one height: flex-grow in proportion to the aspect ratios */
+.camviews { display: flex; gap: 20px; align-items: center; justify-content: center; min-height: 0; }
+.camviews .media.web { flex: 16 1 0; aspect-ratio: 16 / 9; }
+.camviews .media.grip { flex: 12 1 0; aspect-ratio: 4 / 3; }
 .stages figcaption { font-size: 18px; font-weight: 600; margin-top: 6px; text-align: center; }
 .stages figcaption small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); font-family: var(--mono); margin-top: 1px; }
 .pipe > div b i { font-style: normal; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--bg); background: var(--render); border-radius: 999px; padding: 0 6px; margin-left: 5px; vertical-align: 2px; }
@@ -189,7 +239,7 @@ math { font-size: 1.15em; }
       <tr><td class="mono">01</td><td>What is a Robotics Simulator?</td></tr>
       <tr><td class="mono">02</td><td>Physics Engine Fundamentals</td></tr>
       <tr><td class="mono">03</td><td>Rendering Engine Fundamentals</td></tr>
-      <tr><td class="mono">04</td><td>Simulation Loop &amp; Physics Accuracy</td></tr>
+      <tr><td class="mono">04</td><td>Simulation Loop &amp; Timing: Game Engine vs. Robotics Simulator</td></tr>
       <tr><td class="mono">05</td><td>Engineering Challenges in Hybrid Simulation</td></tr>
       <tr><td class="mono">06</td><td>Conclusion &amp; Discussion</td></tr>
     </table>
@@ -409,6 +459,59 @@ math { font-size: 1.15em; }
   </aside>
 </section>
 
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals">
+  <div class="kicker">02 · Bonus — Same Tower, Different Physics</div>
+  <h2>SO-101 × Mini Jenga: a tower that must fall</h2>
+  <div class="body col">
+    <div class="media grow"><video data-src="media/jenga_side_by_side.mp4" muted loop playsinline controls></video></div>
+    <div class="row" style="flex:0 0 auto; align-items:flex-start">
+      <table style="flex:1.2">
+        <tr><th></th><th class="num">drift before touch</th><th class="num">collapse at push</th><th class="num">fallen</th></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">1.0 mm</td><td class="num">37 mm</td><td class="num">9 / 15</td></tr>
+        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.15 mm</td><td class="num">36 mm</td><td class="num">9 / 15</td></tr>
+      </table>
+      <p class="small" style="flex:1; margin:0">Same 16-block tower, block size, mass, friction 0.4, poker and joint trajectory, dt 0.5 ms (<span class="mono">common/jenga_precarious.yaml</span>). Both engines agree it falls and when; they disagree on how: DART topples as a slab, MuJoCo crumbles.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    7 層 Mini Jenga，其中 5 層各先拿掉一塊；靜力上仍站得住（重心留 10 mm 餘裕）。撥桿把第 2 層中間那塊推出，上方四層只剩單側支撐，必倒。
+    兩個引擎讀同一份 yaml：尺寸、質量、摩擦、軌跡、timestep 全相同。何時倒一致（推約 36 mm），怎麼倒不同：DART 整片倒下，MuJoCo 散成一堆。
+    timestep 2 ms 時，MuJoCo 的軟接觸在單側支撐的積木上會顫動，碰到前塔已漂移約 11 mm；改 0.5 ms 後約 1 mm。DART 是硬接觸，沒有這個現象。
+    計算成本：20 s 模擬，MuJoCo 物理 12 s；Gazebo 含相機約 4 分鐘。DART 預設 Dantzig LCP 是精確解，接觸點多時很慢；36 塊完整塔（dt 2 ms）只有約 0.005 倍即時。PGS 快 20 倍，但塔在碰到前就自己倒了。
+  </aside>
+</section>
+
+<section class="slide" data-chapter="02 · Physics Engine Fundamentals">
+  <div class="kicker">02 · Bonus — Same Robot, Different Physics</div>
+  <h2>Husky A300 skid-steer: where the engines disagree</h2>
+  <div class="body row">
+    <div class="col" style="flex:1.25">
+      <div class="media grow zoom"><img data-src="media/compare_husky.jpg" alt="Husky path, heading and wheel rates"></div>
+    </div>
+    <div class="col">
+      <table>
+        <tr><th>Flat ground</th><th class="num">straight end x</th><th class="num">final yaw</th></tr>
+        <tr><td class="c-physics">DART</td><td class="num">1.467 m</td><td class="num">37.67°</td></tr>
+        <tr><td class="c-physics">MuJoCo</td><td class="num">1.463 m</td><td class="num">23.47°</td></tr>
+        <tr><td class="c-physics">PhysX</td><td class="num">1.465 m</td><td class="num">48.77°</td></tr>
+      </table>
+      <p class="small" style="margin:0">Straight driving agrees within 4 mm. Turning on the spot needs longitudinal grip and lateral slip at once — the contact solvers diverge by 25°.</p>
+      <p class="tiny" style="margin:0">Measured locally, <span class="mono">husky-outdoor</span> branch. No real-robot measurement: we cannot say which one is right.</p>
+      <div class="media grow"><video data-src="media/husky_mujoco.mp4" muted loop playsinline controls></video><div class="cap">MuJoCo · straight 3 s, then spin in place 2.5 s</div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    同一份 Clearpath Husky A300 URDF、同一組輪速指令、三個物理引擎（DART、MuJoCo、PhysX）。
+    動作（右下 MuJoCo）：0.5–3.5 s 直線，輪速 3 rad/s；3.5–6 s 左右輪反向 ±2.5 rad/s 原地轉；之後停住。
+    直線：三者終點差不到 4 mm，輪速都追得上指令。
+    原地轉：航向 DART 38°、MuJoCo 23°、PhysX 49°，最多差 25°。
+    左欄路徑：DART 原地轉時側滑約 5.5 cm，PhysX 1.5 cm，MuJoCo 3 mm。
+    右欄輪速：原地轉時沒有一家追得上 ±2.5。DART 被拖到約 1 rad/s；MuJoCo 平均約 1.7，在 1 到 2.5 之間劇烈震盪；PhysX 約 1.7，較平穩。
+    原因：原地轉向同時需要縱向抓地與側向滑移，正是各家 contact / friction 模型差最多的地方。
+    沒有實機數據，無法判斷誰對；需要 system identification。
+  </aside>
+</section>
+
 <!-- ================================================================ CH3 -->
 <section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
   <div class="kicker">03 · Rendering Engine Fundamentals</div>
@@ -460,15 +563,19 @@ math { font-size: 1.15em; }
   <div class="kicker">03 · Rendering for Robotics</div>
   <h2>The renderer also produces the robot's observations</h2>
   <div class="body col">
-    <div class="media grow"><img data-src="media/sim2real_renderers.jpg" alt="Three renderers, same scene contract"></div>
+    <div class="vzoom grow">
+      <div class="media"><video data-src="media/d03_unreal_real.mp4" muted loop playsinline></video><div class="cap">Unreal 5.8 · Lumen · Gazebo DART</div></div>
+      <div class="media"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline></video><div class="cap">Isaac Sim · RTX · PhysX</div></div>
+      <div class="media"><video data-src="media/d05_bevy_real_cam.mp4" muted loop playsinline></video><div class="cap">Bevy · wgpu · MuJoCo physics</div></div>
+    </div>
     <div class="row" style="flex:none">
-      <p class="small" style="margin:0">Same camera, same scene contract, same trajectory at t = 8.2 s — <span class="c-render">Bevy (wgpu raster)</span>, <span class="c-render">Unreal 5.8 (Lumen)</span>, <span class="c-render">Isaac Sim (RTX)</span>. Arm poses come from each demo's own physics engine.</p>
+      <p class="small" style="margin:0">Same camera, same scene contract, same trajectory — <span class="c-render">Unreal 5.8 (Lumen)</span>, <span class="c-render">Isaac Sim (RTX)</span>, <span class="c-render">Bevy (wgpu raster)</span>. Arm poses come from each demo's own physics engine.</p>
       <p class="small" style="margin:0">Robot observations: <span class="c-sensor">RGB · Depth · Segmentation · Surface Normal</span>, plus camera intrinsics / extrinsics and image noise.</p>
     </div>
   </div>
   <aside class="notes">
     對機器人而言 renderer 也是感測器：RGB、深度、分割、法向量，以及相機內外參與雜訊模擬。
-    圖：同一 webcam 視角、同一場景描述（common/scene.yaml）、同一條軌跡，三個 renderer 的輸出。物理狀態幾乎相同，外觀差很多。
+    影片：同一 webcam 視角、同一場景描述（common/scene.yaml）、同一條軌跡，三個 renderer 同步播放完整 pick-and-place，滑鼠移上去放大。物理狀態幾乎相同，外觀差很多。
   </aside>
 </section>
 
@@ -476,33 +583,32 @@ math { font-size: 1.15em; }
   <div class="kicker">03 · <span class="c-physics">DART</span> → UDP → <span class="c-render">Unreal Engine 5.8</span></div>
   <h2>Gazebo + Unreal — hybrid rendering</h2>
   <div class="body col">
-    <div class="row grow">
-      <div class="media" style="flex:1.25"><video data-src="media/d03_unreal_matched.mp4" muted loop playsinline controls></video><div class="cap">scene = matched</div></div>
-      <div class="col">
-        <div class="card"><h3>Pipeline</h3><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws. Unit and axis conversion happen at the renderer boundary.</p></div>
-        <div class="card"><h3>Verified</h3><p class="small" style="margin:0">Cube final xy error <span class="mono">0.3 mm</span></p></div>
-      </div>
+    <div class="camviews grow">
+      <div class="media web"><video data-src="media/d03_unreal_real.mp4" muted loop playsinline></video><div class="cap">webcam · 1280×720</div></div>
+      <div class="media grip"><video data-src="media/d03_unreal_gripper.mp4" muted loop playsinline></video><div class="cap">gripper camera · 640×480</div></div>
     </div>
-    <div class="media" style="height:250px; flex:none"><video data-src="media/d03_unreal_modes.mp4" muted loop playsinline controls></video><div class="cap">matched · render-only (visible, not touchable) · physics-only (touchable, not visible)</div></div>
+    <div class="card" style="flex:none"><p class="small" style="margin:0">Gazebo publishes every link pose as <span class="mono">link-pose-v1</span> over UDP; Unreal only draws, and its gripper camera rides on <span class="mono">gripper_link</span>. Unit and axis conversion happen at the renderer boundary. Cube final xy error <span class="mono">0.3 mm</span>.</p></div>
   </div>
   <aside class="notes">
     物理是 Gazebo 的 DART，畫面交給 Unreal。Gazebo 以 UDP 送出每個 link 的 pose（link-pose-v1），Unreal 只負責畫。座標與單位在 Unreal 邊界轉換（公尺 → 公分、右手 → 左手）。
-    下方三格是刻意製造的資產不一致：matched 兩邊都有方塊；render-only 只有 Unreal 有，看得到、夾不起來；physics-only 只有 Gazebo 有，夾得起來、看不到。這就是 asset correspondence 問題。
+    左：webcam 視角；右：夾爪相機，掛在 gripper_link 上，跟著 link pose 移動。URDF 沒有相機座，位置是手動擺的（common/scene.yaml dressing.gripper_camera）。
+    Unreal 的 near clip 是全域設定（預設 10 cm），夾爪相機需要改成 1 cm，否則夾爪和方塊會被切掉。
   </aside>
 </section>
 
 <section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
   <div class="kicker">03 · <span class="c-physics">PhysX (TGS)</span> + <span class="c-render">Omniverse RTX</span></div>
   <h2>Isaac Sim — integrated platform</h2>
-  <div class="body row">
-    <div class="media" style="flex:1.6"><video data-src="media/d04_isaac.mp4" muted loop playsinline controls></video><div class="cap">out/05-isaac/so101_pick.mp4</div></div>
-    <div class="col">
-      <div class="media grow"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline controls></video><div class="cap">sim2real dressing, webcam view</div></div>
-      <div class="card"><p class="small" style="margin:0">PhysX and RTX share one USD stage. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
+  <div class="body col">
+    <div class="camviews grow">
+      <div class="media web"><video data-src="media/d04_isaac_sim2real.mp4" muted loop playsinline></video><div class="cap">webcam · 1280×720</div></div>
+      <div class="media grip"><video data-src="media/d04_isaac_gripper.mp4" muted loop playsinline></video><div class="cap">gripper camera · 640×480</div></div>
     </div>
+    <div class="card" style="flex:none"><p class="small" style="margin:0">PhysX and RTX share one USD stage; the gripper camera is a USD camera prim under the <span class="mono">gripper_link</span> rigid body. Cube final xy error <span class="mono">0.4 mm</span>.</p></div>
   </div>
   <aside class="notes">
     Isaac Sim：PhysX 與 RTX 共用同一個 USD stage，整合式架構的代表。不需自己做狀態同步，代價是硬體門檻高（RTX GPU、大量 VRAM）。
+    左：webcam 視角；右：夾爪相機，是 gripper_link 底下的一個 USD camera prim，剛體動它就跟著動。
     現場不要同時開 Isaac 和 Unreal（12 GB VRAM）。最終誤差 0.4 mm。
   </aside>
 </section>
@@ -510,42 +616,17 @@ math { font-size: 1.15em; }
 <section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
   <div class="kicker">03 · <span class="c-physics">MuJoCo</span> → UDP → <span class="c-render">Bevy 0.20.1 (wgpu)</span></div>
   <h2>MuJoCo + Bevy — renderer replacement</h2>
-  <div class="body row">
-    <div class="media" style="flex:1.6"><video data-src="media/d05_bevy.mp4" muted loop playsinline controls></video><div class="cap">out/02-mujoco-bevy/demo.mp4</div></div>
-    <div class="col">
-      <div class="media grow"><video data-src="media/d01_mujoco.mp4" muted loop playsinline controls></video><div class="cap">same physics: MuJoCo Native</div></div>
-      <div class="card"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses. Rust → wgpu → Vulkan.</p></div>
+  <div class="body col">
+    <div class="camviews grow">
+      <div class="media web"><video data-src="media/d05_bevy_real_cam.mp4" muted loop playsinline></video><div class="cap">webcam · 1280×720</div></div>
+      <div class="media grip"><video data-src="media/d05_bevy_gripper.mp4" muted loop playsinline></video><div class="cap">gripper camera · 640×480</div></div>
     </div>
+    <div class="card" style="flex:none"><p class="small" style="margin:0">Bevy has zero physics; it draws MuJoCo's link poses, and the gripper camera follows the <span class="mono">gripper_link</span> pose. Rust → wgpu → Vulkan.</p></div>
   </div>
   <aside class="notes">
-    物理與 MuJoCo Native 相同（右上重播其錄影），只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    物理與 MuJoCo Native 相同，只把 viewer 換成自製的 Bevy renderer。Bevy 沒有任何物理，只畫 MuJoCo 送來的 pose。
+    左：webcam 視角；右：夾爪相機，每幀用 gripper_link 的 pose 乘上固定的安裝位姿。
     路線：Rust → wgpu → Vulkan，也是自建模擬器最後採用的方向。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
-  <div class="kicker">03 · Same Physics, Different Renderers — and the reverse</div>
-  <h2>Swap one side, measure the other</h2>
-  <div class="body row">
-    <div class="col" style="flex:1.2">
-      <div class="media grow"><img data-src="media/unreal_two_physics.jpg" alt="Same Unreal renderer, two physics sources"></div>
-      <p class="tiny" style="margin:0">Same Unreal renderer fed by two physics sources at t ≈ 8.2 s: Gazebo DART (left), MuJoCo (right).</p>
-    </div>
-    <div class="col">
-      <table>
-        <tr><th>Run</th><th class="num">xy err</th><th class="num">arm RMS</th></tr>
-        <tr><td class="c-physics">MuJoCo</td><td class="num">0.0 mm</td><td class="num">0.0076 rad</td></tr>
-        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.4 mm</td><td class="num">0.00003 rad</td></tr>
-        <tr><td>DART → <span class="c-render">Unreal</span></td><td class="num">0.3 mm</td><td class="num">0.00000 rad</td></tr>
-        <tr><td class="c-physics">Isaac PhysX</td><td class="num">0.4 mm</td><td class="num">0.0074 rad</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">Measured locally (headless runs, <span class="mono">out/compare/summary.md</span>). Arm RMS = joint tracking error over 5 arm joints. MuJoCo and PhysX use PD position servos; Gazebo uses a velocity servo.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    同一個 Unreal renderer 餵兩種物理（DART、MuJoCo），畫面幾乎一樣，因為渲染只看 pose。
-    右表實測：四種組合都把方塊放到目標 1 mm 內。關節追蹤誤差的差異來自伺服模式（PD position servo vs. velocity servo），與 renderer 無關。
-    DART → Unreal 與 DART 本身幾乎一樣：換 renderer 沒改到物理。
   </aside>
 </section>
 
@@ -566,141 +647,34 @@ math { font-size: 1.15em; }
   </aside>
 </section>
 
-<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
-  <div class="kicker">03 · Bonus — Same Robot, Different Physics</div>
-  <h2>Husky A300 skid-steer: where the engines disagree</h2>
-  <div class="body row">
-    <div class="col" style="flex:1.25">
-      <div class="media grow"><img data-src="media/compare_husky.jpg" alt="Husky path, heading and wheel rates"></div>
-    </div>
-    <div class="col">
-      <table>
-        <tr><th>Flat ground</th><th class="num">straight end x</th><th class="num">final yaw</th></tr>
-        <tr><td class="c-physics">DART</td><td class="num">1.467 m</td><td class="num">37.67°</td></tr>
-        <tr><td class="c-physics">MuJoCo</td><td class="num">1.463 m</td><td class="num">23.47°</td></tr>
-        <tr><td class="c-physics">PhysX</td><td class="num">1.465 m</td><td class="num">48.77°</td></tr>
-      </table>
-      <p class="small" style="margin:0">Straight driving agrees within 4 mm. Turning on the spot needs longitudinal grip and lateral slip at once — the contact solvers diverge by 25°.</p>
-      <p class="tiny" style="margin:0">Measured locally, <span class="mono">husky-outdoor</span> branch. No real-robot measurement: we cannot say which one is right.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    同一份 Clearpath Husky A300 URDF、同一組輪速指令、三個物理引擎：直線終點差不到 4 mm，原地轉向後航向差 25 度。
-    原地轉向同時需要縱向抓地與側向滑移，是各家 contact / friction 模型差最多的地方。
-    沒有實機數據，無法判斷誰對；需要 system identification。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="03 · Rendering Engine Fundamentals">
-  <div class="kicker">03 · Bonus — Same Tower, Different Physics</div>
-  <h2>SO-101 × Mini Jenga: a tower that must fall</h2>
-  <div class="body col">
-    <div class="media grow"><video data-src="media/jenga_side_by_side.mp4" muted loop playsinline controls></video></div>
-    <div class="row" style="flex:0 0 auto; align-items:flex-start">
-      <table style="flex:1.2">
-        <tr><th></th><th class="num">drift before touch</th><th class="num">collapse at push</th><th class="num">fallen</th></tr>
-        <tr><td class="c-physics">MuJoCo</td><td class="num">1.0 mm</td><td class="num">37 mm</td><td class="num">9 / 15</td></tr>
-        <tr><td class="c-physics">Gazebo DART</td><td class="num">0.15 mm</td><td class="num">36 mm</td><td class="num">9 / 15</td></tr>
-      </table>
-      <p class="small" style="flex:1; margin:0">Same 16-block tower, block size, mass, friction 0.4, poker and joint trajectory, dt 0.5 ms (<span class="mono">common/jenga_precarious.yaml</span>). Both engines agree it falls and when; they disagree on how: DART topples as a slab, MuJoCo crumbles.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    7 層 Mini Jenga，其中 5 層各先拿掉一塊；靜力上仍站得住（重心留 10 mm 餘裕）。撥桿把第 2 層中間那塊推出，上方四層只剩單側支撐，必倒。
-    兩個引擎讀同一份 yaml：尺寸、質量、摩擦、軌跡、timestep 全相同。何時倒一致（推約 36 mm），怎麼倒不同：DART 整片倒下，MuJoCo 散成一堆。
-    timestep 2 ms 時，MuJoCo 的軟接觸在單側支撐的積木上會顫動，碰到前塔已漂移約 11 mm；改 0.5 ms 後約 1 mm。DART 是硬接觸，沒有這個現象。
-    計算成本：20 s 模擬，MuJoCo 物理 12 s；Gazebo 含相機約 4 分鐘。DART 預設 Dantzig LCP 是精確解，接觸點多時很慢；36 塊完整塔（dt 2 ms）只有約 0.005 倍即時。PGS 快 20 倍，但塔在碰到前就自己倒了。
-  </aside>
-</section>
-
 <!-- ================================================================ CH4 -->
-<section class="slide" data-chapter="04 · Simulation Loop & Accuracy">
-  <div class="kicker">04 · Simulation Loop — Coupled vs. Decoupled</div>
-  <h2>Who waits for whom?</h2>
-  <div class="body row">
-    <div class="col">
-<pre class="diagram"><b>Coupled</b>
-  Read Control Input
-          ↓
-    <span class="c-physics">Physics Step</span>
-          ↓
-    <span class="c-sensor">Update Sensors</span>
-          ↓
-    <span class="c-render">Render Frame</span>   ← slow render
-          ↓                blocks physics
-        Repeat</pre>
-<pre class="diagram"><b>Decoupled</b>
-        <span class="c-physics">Physics Loop</span>
-             │
-       <span class="c-state">State Snapshot</span>
-      ┌──────┴──────┐
-      ▼             ▼
-  <span class="c-render">Rendering</span>      <span class="c-sensor">Sensors</span>
-    Loop        Pipeline</pre>
-    </div>
-    <div class="col">
-      <table>
-        <tr><th>Component</th><th class="num">Example rate</th></tr>
-        <tr><td class="c-physics">Physics</td><td class="num">1,000 Hz</td></tr>
-        <tr><td>Robot Controller</td><td class="num">100 Hz</td></tr>
-        <tr><td class="c-state">State Publishing</td><td class="num">100 Hz</td></tr>
-        <tr><td class="c-render">Rendering</td><td class="num">60 Hz</td></tr>
-        <tr><td class="c-sensor">RGB Camera</td><td class="num">30 Hz</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">Illustrative rates, not SO-101 hardware specs. All five demos today use a 2 ms (500 Hz) physics step.</p>
-      <div class="card">
-        <p style="margin:0 0 6px"><b>Fixed timestep</b> — Δt never follows the render FPS.</p>
-        <p style="margin:0"><b>Real-Time Factor</b> <math><mi>RTF</mi><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>t</mi><mtext>sim</mtext></msub></mrow><mrow><mi>Δ</mi><msub><mi>t</mi><mtext>wall</mtext></msub></mrow></mfrac></math> — if the machine is too slow, RTF drops; Δt stays.</p>
+<section class="slide" data-chapter="04 · Simulation Loop & Timing">
+  <div class="kicker">04 · Simulation Loop — Game Engine vs. Robotics Simulator</div>
+  <h2 style="margin-bottom:20px">Who owns the clock?</h2>
+  <div class="body col" style="gap:16px">
+    <div class="row" style="gap:24px">
+      <div class="card col" style="gap:6px;padding:16px 18px">
+        <h3 style="margin:0">Game engine — <span class="c-render">wall clock</span> leads</h3>
+        <!-- seq:game --><svg class="seq" viewBox="0 0 660 470" font-family="var(--mono)" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-g-physics" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--physics)"/></marker><marker id="ah-g-render" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--render)"/></marker><marker id="ah-g-state" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--state)"/></marker><marker id="ah-g-sensor" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sensor)"/></marker><marker id="ah-g-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--warn)"/></marker><marker id="ah-g-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker><marker id="ah-g-text" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--text)"/></marker></defs><line x1="560" y1="40" x2="560" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><line x1="300" y1="40" x2="300" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><line x1="80" y1="40" x2="80" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><rect x="8" y="52" width="644" height="102" rx="6" fill="none" stroke-dasharray="4 4" style="stroke:var(--muted)"/><path d="M8,52 h131 v12 l-8,8 H8 z" style="fill:var(--panel-2)"/><text x="14" y="67" text-anchor="start" font-size="13" style="fill:var(--muted)">frame 1 · 16 ms</text><line x1="87" y1="96" x2="293" y2="96" stroke-width="2" style="stroke:var(--text)" marker-end="url(#ah-g-text)"/><rect x="166" y="78" width="48" height="16" style="fill:var(--panel)"/><text x="190.0" y="90" text-anchor="middle" font-size="14" style="fill:var(--text)">input</text><path d="M307,106 h30 v18 h-28" fill="none" stroke-width="2" style="stroke:var(--physics)" marker-end="url(#ah-g-physics)"/><rect x="342" y="108.0" width="157" height="16" style="fill:var(--panel)"/><text x="345" y="120.0" text-anchor="start" font-size="14" style="fill:var(--physics)">update(Δt = 16 ms)</text><line x1="307" y1="144" x2="553" y2="144" stroke-width="2" style="stroke:var(--render)" marker-end="url(#ah-g-render)"/><rect x="410" y="126" width="40" height="16" style="fill:var(--panel)"/><text x="430.0" y="138" text-anchor="middle" font-size="14" style="fill:var(--render)">draw</text><rect x="554" y="144" width="12" height="8" rx="2" style="fill:var(--render)" opacity=".85"/><rect x="8" y="166" width="644" height="102" rx="6" fill="none" stroke-dasharray="4 4" style="stroke:var(--muted)"/><path d="M8,166 h178 v12 l-8,8 H8 z" style="fill:var(--panel-2)"/><text x="14" y="181" text-anchor="start" font-size="13" style="fill:var(--muted)">frame 2 · slow render</text><line x1="87" y1="210" x2="293" y2="210" stroke-width="2" style="stroke:var(--text)" marker-end="url(#ah-g-text)"/><rect x="166" y="192" width="48" height="16" style="fill:var(--panel)"/><text x="190.0" y="204" text-anchor="middle" font-size="14" style="fill:var(--text)">input</text><path d="M307,220 h30 v18 h-28" fill="none" stroke-width="2" style="stroke:var(--physics)" marker-end="url(#ah-g-physics)"/><rect x="342" y="222.0" width="157" height="16" style="fill:var(--panel)"/><text x="345" y="234.0" text-anchor="start" font-size="14" style="fill:var(--physics)">update(Δt = 16 ms)</text><line x1="307" y1="258" x2="553" y2="258" stroke-width="2" style="stroke:var(--render)" marker-end="url(#ah-g-render)"/><rect x="410" y="240" width="40" height="16" style="fill:var(--panel)"/><text x="430.0" y="252" text-anchor="middle" font-size="14" style="fill:var(--render)">draw</text><rect x="554" y="258" width="12" height="78" rx="2" style="fill:var(--warn)" opacity=".85"/><rect x="477" y="280" width="169" height="30" rx="5" style="fill:var(--bg);stroke:var(--warn)" stroke-width="1.5"/><text x="485.79999999999995" y="300" text-anchor="start" font-size="14" style="fill:var(--warn)">render takes 50 ms</text><rect x="8" y="346" width="644" height="120" rx="6" fill="none" stroke-dasharray="4 4" style="stroke:var(--muted)"/><path d="M8,346 h154 v12 l-8,8 H8 z" style="fill:var(--panel-2)"/><text x="14" y="361" text-anchor="start" font-size="13" style="fill:var(--muted)">frame 3 · catch up</text><line x1="87" y1="390" x2="293" y2="390" stroke-width="2" style="stroke:var(--text)" marker-end="url(#ah-g-text)"/><rect x="166" y="372" width="48" height="16" style="fill:var(--panel)"/><text x="190.0" y="384" text-anchor="middle" font-size="14" style="fill:var(--text)">input</text><path d="M307,400 h30 v18 h-28" fill="none" stroke-width="2" style="stroke:var(--warn)" marker-end="url(#ah-g-warn)"/><rect x="342" y="402.0" width="157" height="16" style="fill:var(--panel)"/><text x="345" y="414.0" text-anchor="start" font-size="14" style="fill:var(--warn)">update(Δt = 50 ms)</text><rect x="22" y="404" width="220" height="50" rx="5" style="fill:var(--bg);stroke:var(--warn)" stroke-width="1.5"/><text x="31" y="424" text-anchor="start" font-size="14" style="fill:var(--warn)">one big step:</text><text x="31" y="444" text-anchor="start" font-size="14" style="fill:var(--warn)">penetration, oscillation</text><line x1="307" y1="452" x2="553" y2="452" stroke-width="2" style="stroke:var(--render)" marker-end="url(#ah-g-render)"/><rect x="410" y="434" width="40" height="16" style="fill:var(--panel)"/><text x="430.0" y="446" text-anchor="middle" font-size="14" style="fill:var(--render)">draw</text><rect x="45" y="4" width="70" height="34" rx="7" style="fill:var(--bg);stroke:var(--muted)" stroke-width="2"/><text x="80" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--muted)">Input</text><rect x="246" y="4" width="108" height="34" rx="7" style="fill:var(--bg);stroke:var(--physics)" stroke-width="2"/><text x="300" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--physics)">Game loop</text><rect x="511" y="4" width="99" height="34" rx="7" style="fill:var(--bg);stroke:var(--render)" stroke-width="2"/><text x="560" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--render)">Renderer</text></svg><!-- /seq:game -->
+      </div>
+      <div class="card col" style="gap:6px;padding:16px 18px">
+        <h3 style="margin:0">Robotics simulator — <span class="c-state">sim clock</span> leads</h3>
+        <!-- seq:robot --><svg class="seq" viewBox="0 0 660 470" font-family="var(--mono)" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah-r-physics" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--physics)"/></marker><marker id="ah-r-render" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--render)"/></marker><marker id="ah-r-state" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--state)"/></marker><marker id="ah-r-sensor" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sensor)"/></marker><marker id="ah-r-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--warn)"/></marker><marker id="ah-r-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker><marker id="ah-r-text" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--text)"/></marker></defs><line x1="578" y1="40" x2="578" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><line x1="420" y1="40" x2="420" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><line x1="250" y1="40" x2="250" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><line x1="70" y1="40" x2="70" y2="464" stroke-dasharray="3 5" style="stroke:var(--line)" stroke-width="2"/><rect x="8" y="52" width="644" height="260" rx="6" fill="none" stroke-dasharray="4 4" style="stroke:var(--muted)"/><path d="M8,52 h139 v12 l-8,8 H8 z" style="fill:var(--panel-2)"/><text x="14" y="67" text-anchor="start" font-size="13" style="fill:var(--muted)">loop · sim clock</text><line x1="77" y1="96" x2="243" y2="96" stroke-width="2" style="stroke:var(--state)" marker-end="url(#ah-r-state)"/><rect x="107" y="78" width="107" height="16" style="fill:var(--panel)"/><text x="160.0" y="90" text-anchor="middle" font-size="14" style="fill:var(--state)">action (t=0)</text><rect x="244" y="106" width="12" height="64" rx="2" style="fill:var(--physics)" opacity=".85"/><line x1="244" y1="118.8" x2="256" y2="118.8" style="stroke:var(--panel)" stroke-width="2"/><line x1="244" y1="131.6" x2="256" y2="131.6" style="stroke:var(--panel)" stroke-width="2"/><line x1="244" y1="144.4" x2="256" y2="144.4" style="stroke:var(--panel)" stroke-width="2"/><line x1="244" y1="157.2" x2="256" y2="157.2" style="stroke:var(--panel)" stroke-width="2"/><rect x="263" y="131" width="166" height="16" style="fill:var(--panel)"/><text x="266" y="143" text-anchor="start" font-size="14" style="fill:var(--physics)">5 × step(Δt = 2 ms)</text><line x1="257" y1="198" x2="413" y2="198" stroke-width="2" stroke-dasharray="6 4" style="stroke:var(--physics)" marker-end="url(#ah-r-physics)"/><rect x="290" y="180" width="90" height="16" style="fill:var(--panel)"/><text x="335.0" y="192" text-anchor="middle" font-size="14" style="fill:var(--physics)">state t=10</text><line x1="257" y1="226" x2="571" y2="226" stroke-width="2" stroke-dasharray="6 4" style="stroke:var(--physics)" marker-end="url(#ah-r-physics)"/><rect x="377" y="208" width="73" height="16" style="fill:var(--panel)"/><text x="414.0" y="220" text-anchor="middle" font-size="14" style="fill:var(--physics)">snapshot</text><rect x="572" y="226" width="12" height="46" rx="2" style="fill:var(--render)" opacity=".85"/><line x1="413" y1="258" x2="77" y2="258" stroke-width="2" stroke-dasharray="6 4" style="stroke:var(--sensor)" marker-end="url(#ah-r-sensor)"/><rect x="162" y="240" width="166" height="16" style="fill:var(--panel)"/><text x="245.0" y="252" text-anchor="middle" font-size="14" style="fill:var(--sensor)">obs · stamp t=10 ms</text><line x1="77" y1="294" x2="243" y2="294" stroke-width="2" style="stroke:var(--state)" marker-end="url(#ah-r-state)"/><rect x="102" y="276" width="115" height="16" style="fill:var(--panel)"/><text x="160.0" y="288" text-anchor="middle" font-size="14" style="fill:var(--state)">action (t=10)</text><rect x="136" y="330" width="228" height="50" rx="5" style="fill:var(--bg);stroke:var(--state)" stroke-width="1.5"/><text x="145.0" y="350" text-anchor="start" font-size="14" style="fill:var(--state)">slow CPU: same Δt = 2 ms,</text><text x="145.0" y="370" text-anchor="start" font-size="14" style="fill:var(--state)">RTF 0.5 (slow motion)</text><rect x="449" y="394" width="203" height="50" rx="5" style="fill:var(--bg);stroke:var(--render)" stroke-width="1.5"/><text x="458.2" y="414" text-anchor="start" font-size="14" style="fill:var(--render)">slow GPU: drop frames,</text><text x="458.2" y="434" text-anchor="start" font-size="14" style="fill:var(--render)">physics untouched</text><rect x="8" y="394" width="127" height="50" rx="5" style="fill:var(--bg);stroke:var(--warn)" stroke-width="1.5"/><text x="17" y="414" text-anchor="start" font-size="14" style="fill:var(--warn)">late action =</text><text x="17" y="434" text-anchor="start" font-size="14" style="fill:var(--warn)">stale action</text><rect x="11" y="4" width="118" height="34" rx="7" style="fill:var(--bg);stroke:var(--state)" stroke-width="2"/><text x="70" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--state)">Controller</text><rect x="205" y="4" width="89" height="34" rx="7" style="fill:var(--bg);stroke:var(--physics)" stroke-width="2"/><text x="250" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--physics)">Physics</text><rect x="380" y="4" width="80" height="34" rx="7" style="fill:var(--bg);stroke:var(--sensor)" stroke-width="2"/><text x="420" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--sensor)">Sensor</text><rect x="529" y="4" width="99" height="34" rx="7" style="fill:var(--bg);stroke:var(--render)" stroke-width="2"/><text x="578" y="26" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--render)">Renderer</text></svg><!-- /seq:robot -->
       </div>
     </div>
   </div>
   <aside class="notes">
-    Coupled：物理、感測、渲染在同一迴圈依序執行，渲染慢就拖住物理。
-    Decoupled：物理自己推進，渲染讀已完成的狀態快照。
-    右表頻率是示意值，不是 SO-101 規格。
-    Fixed timestep：物理 Δt 不隨 FPS 改變。RTF：模擬時間對真實時間的比例。
-    算不動時應讓 RTF 下降，不要放大 Δt 追真實時間，否則產生數值誤差。[Fiedler, Fix Your Timestep!]
+    差別在誰掌握時間。Game engine 以 wall clock 為主；Robotics simulator 以 simulation clock 為主。
+    左：一個 game loop 每幀做 input → update → draw，Δt = 上一幀花的時間。frame 2 渲染花 50 ms，frame 3 就用 Δt = 50 ms 一步追上：維持即時，但大步長造成穿透、關節震盪。
+    右：Controller 送 action，Physics 固定 Δt = 2 ms 走 5 步，state 給 Sensor、snapshot 給 Renderer（虛線 = 非同步資料），Sensor 回傳帶時間戳的 obs，Controller 依 t=10 ms 的狀態送下一個 action。
+    CPU 不夠：Δt 不變，只是 RTF 降到 0.5，慢動作但結果相同。GPU 不夠：Renderer 掉幀，物理不受影響。
+    Robotics 端的風險在 controller：非同步時 action 晚到就是 stale action，要監測 latency、jitter、deadline miss；訓練用 lockstep。
+    簡化說法：很多遊戲引擎物理也用固定步長（Unity FixedUpdate），但會限制追趕步數、丟掉模擬時間保持即時。重點是負載高時哪個時鐘讓步。
+    數字皆為示意值。
   </aside>
 </section>
 
-<section class="slide" data-chapter="04 · Simulation Loop & Accuracy">
-  <div class="kicker">04 · Engineering Patterns &amp; Validation</div>
-  <h2>Good architecture is not accurate physics</h2>
-  <div class="body row">
-    <div class="col">
-      <h3>Keep rendering from blocking physics</h3>
-      <table>
-        <tr><th>Pattern</th><th>Purpose</th></tr>
-        <tr><td>Multi-thread / Multi-process</td><td>Separate execution contexts</td></tr>
-        <tr><td>Producer–Consumer</td><td><span class="c-physics">Physics</span> produces, <span class="c-render">renderer</span> consumes</td></tr>
-        <tr><td>Double / Triple Buffering</td><td>Swap complete world states safely</td></tr>
-        <tr><td>Backpressure</td><td>Slow renderer skips stale snapshots</td></tr>
-        <tr><td>Interpolation</td><td>Smooth frames across rates</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">Interactive viewer: skip stale states. Robot learning with strict observation–action pairing: lockstep.</p>
-    </div>
-    <div class="col">
-      <h3>Then validate the physics itself</h3>
-      <table>
-        <tr><th>Concept</th><th>Controls</th></tr>
-        <tr><td>Fixed Timestep &amp; Substeps</td><td>Integration error</td></tr>
-        <tr><td>Integrator choice</td><td>Accuracy vs. cost</td></tr>
-        <tr><td>Solver Iterations</td><td>Constraint convergence</td></tr>
-        <tr><td>Numerical Stability</td><td>Oscillation, divergence</td></tr>
-        <tr><td>Determinism</td><td>Reproducibility</td></tr>
-        <tr><td>System Identification</td><td>Calibrate to the real robot</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">SO-101 checks: joint step response, trajectory tracking error, actuator latency, gripper friction.</p>
-    </div>
-  </div>
-  <aside class="notes">
-    左：用架構避免渲染阻塞物理。互動 viewer 可跳過過期狀態；Robot Learning 需要嚴格的 observation–action 對應時要 lockstep。
-    右：架構好不代表物理準。Fixed timestep、積分器、solver 迭代、穩定性、可重現性，最後要用實機數據做 system identification。
-    例：同一台 Husky 在三個引擎原地轉向，結果差很多，沒有實機數據無法判斷誰對。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="04 · Simulation Loop & Accuracy" data-demo="loop">
+<section class="slide" data-chapter="04 · Simulation Loop & Timing" data-demo="loop">
   <div class="kicker">04 · Interactive — Rendering Bottleneck</div>
   <h2 style="margin-bottom:14px">Same 1 ms physics, two execution architectures</h2>
   <div class="body col" style="gap:12px">
@@ -708,6 +682,7 @@ math { font-size: 1.15em; }
       <button data-loop="play">Pause</button>
       <button data-loop="reset">Reset</button>
       <label>Rendering workload <input type="range" data-loop="work" min="0" max="120" step="1" value="0"> <span class="mono" data-loop="workv">0 ms</span></label>
+      <span style="margin-left:24px">Wall time <b class="mono" data-loop="wall">0.00 s</b></span>
       <span class="tiny">Workload = synthetic busy-wait per frame. Both run in Web Workers with identical initial conditions.</span>
     </div>
     <div class="row grow">
@@ -719,6 +694,9 @@ math { font-size: 1.15em; }
   <aside class="notes">
     兩邊同樣 1 ms fixed timestep、同樣初始條件，只差執行架構。A coupled：一個 worker 依序做物理和渲染。B decoupled：物理、渲染各一個 worker，用 snapshot 交換。
     拉高 Rendering workload（人為 busy-wait）：A 的 physics steps/sec 與 RTF 一起掉，像慢動作；B 維持約 1000 steps/s、RTF ≈ 1，只有 FPS 下降。
+    RTF（Real-Time Factor，即時因子）= 模擬時間 ÷ 真實經過時間（Sim time ÷ Wall time）。RTF = 1：模擬和真實世界一樣快；RTF = 0.5：真實過 1 秒只模擬 0.5 秒，像慢動作；RTF > 1：比真實快，離線訓練常見。
+    RTF 只代表速度，不代表準確度：Δt 固定時 RTF 降低，物理結果不變。
+    上方 Wall time 是兩邊共用的真實經過時間。A 變慢時 Sim time 落後 Wall time，B 兩者同步。
     重點：慢 renderer 只該降低視覺輸出，不該改變物理。Δt 相同，差異不是積分誤差。
   </aside>
 </section>
@@ -736,10 +714,6 @@ math { font-size: 1.15em; }
       <tr class="hl"><td>Custom Physics + Vulkan</td><td class="c c-state">✓</td><td class="c c-state">✓</td><td class="c c-state">✓</td><td>Paid for with very high development cost</td></tr>
     </table>
     <p class="small">Each transition satisfied two of the three goals. The last one bought all three with engineering effort.</p>
-    <div class="row" style="flex:none">
-      <div class="card"><p class="small" style="margin:0">Project background: a camera-based vehicle perception project. Diagrams below use a <b>Clearpath Husky</b> as the stand-in vehicle.</p></div>
-      <div class="card"><p class="small" style="margin:0">All incidents and numbers in this chapter are <b>from the original project</b>, not Husky measurements.</p></div>
-    </div>
   </div>
   <aside class="notes">
     個人經驗，每一步都只能三選二：
@@ -756,99 +730,55 @@ math { font-size: 1.15em; }
   <h2>Assets without physics</h2>
   <div class="body row">
     <div class="col">
-<pre class="diagram" style="font-size:19px"><span class="c-render">Unreal World (Visual)</span>     <span class="c-physics">Gazebo World (Physics)</span>
-  hills, rocks, trees         flat plane only
-          │                          │
-   Husky drives here  ─────▶  Husky floats /
-                              passes through rocks</pre>
-      <table>
-        <tr><th>Option</th><th>Cost</th></tr>
-        <tr><td>Export Unreal geometry as Gazebo collision</td><td>Another asset pipeline to maintain</td></tr>
-        <tr class="hl"><td>Let Unreal own collision</td><td>State authority split across two engines</td></tr>
-      </table>
-      <p class="tiny" style="margin:0">The original project chose the second: Gazebo kept only the vehicle and a small start pad; target state and collision events came back from Unreal with session / epoch / sequence ids. The codebase then carried two authority models.</p>
+      <div class="worlds">
+        <div class="w c-physics"><h4>Gazebo world<small>physics</small></h4>
+          <div class="chips"><span>flat plane</span><span class="none">nothing else</span></div></div>
+        <div class="w c-render"><h4>Unreal world<small>visual</small></h4>
+          <div class="chips"><span>hills</span><span>rocks</span><span>trees</span><span>traffic drum</span></div></div>
+      </div>
+      <div class="clash"><b>⚠</b><span>Same Husky pose: it <b>floats</b> over hills and <b>drives through</b> rocks</span></div>
+      <h3 style="margin:6px 0 0">Two ways out</h3>
+      <div class="ways">
+        <div class="opt"><div class="t">Export Unreal geometry as Gazebo collision</div><div class="c">another asset pipeline to maintain</div></div>
+        <div class="opt pick"><span class="tag">original project</span><div class="t">Let Unreal own collision</div><div class="c">state authority split across two engines</div></div>
+      </div>
+      <p class="tiny" style="margin:0">Gazebo kept only the vehicle and a small start pad; target state and collision events came back from Unreal with session / epoch / sequence ids. The codebase then carried two authority models.</p>
     </div>
     <div class="col">
-      <div class="media grow"><video data-src="media/husky_offset.mp4" muted loop playsinline controls></video><div class="cap">Reproduced in this repo: aligned vs. render offset 0.96 m</div></div>
+      <div class="media grow"><video data-src="media/husky_no_collider.mp4" muted loop playsinline controls></video><div class="cap">Physics view (MuJoCo): no collider in the lane</div></div>
       <div class="media grow"><video data-src="media/husky_unreal_mismatch.mp4" muted loop playsinline controls></video><div class="cap">Unreal, HUSKY_FIELD=mismatch: drives through the drum</div></div>
     </div>
   </div>
   <aside class="notes">
     本章核心。Unreal 場景有坡、石頭、樹，但都只是視覺資產；Gazebo 只有一個平面。地面車持續接觸地形，對不上立刻看得出來：車浮在坡上或穿過石頭。
     兩條路：把 Unreal 幾何匯出成 Gazebo collision（多一條資產管線），或讓 Unreal 擁有碰撞判定（authority 拆兩邊）。原專案選後者，同一套程式因此有兩種 authority 模型（Godot 路徑仍由 Gazebo 擁有碰撞）。
-    右邊兩段是在本 repo 用 Husky 重現的同類問題，不是原專案畫面：交通錐的 collider 在車道旁，renderer 卻畫在車道中央，車直接穿過。兩種模式的 run.csv 逐位元組相同，差異只在渲染端。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Hybrid Simulation Challenges">
-  <div class="kicker">05 · What Else Broke</div>
-  <h2>Every seam needs a contract</h2>
-  <div class="body col">
-    <table>
-      <tr><th style="width:22%">Challenge</th><th>What happened (from the original project)</th></tr>
-      <tr><td class="c-state">Temporal Synchronization</td><td>Old frames were paired with newer poses. After switching to atomic, pose-paired frames, the same seed went from a <span class="mono">3.205 m</span> miss to a <span class="mono">0.137 m</span> hit.</td></tr>
-      <tr><td class="c-render">Silent Stale Renderer</td><td>The renderer froze but kept rewriting its output file. <span class="mono">900</span> training images held only <span class="mono">33</span> unique frames; three detector retrains failed.</td></tr>
-      <tr><td class="c-physics">Geometry Consistency</td><td>The physics collider and the rendered target had different sizes, so physical contact, visual contact and scoring disagreed.</td></tr>
-      <tr><td class="c-sensor">Coordinate Transformation</td><td>One ENU/FLU truth had to become Godot <span class="mono">(E, U, −N)</span> metres and Unreal <span class="mono">(E, −N, U)</span> centimetres.</td></tr>
-    </table>
-  </div>
-  <aside class="notes">
-    原專案的真實事件：
-    (1) 時間同步：舊影格配新姿態，guidance 反推出錯的目標方向。改成 pose 與影格成對、原子發布後，同一個 seed 從偏離 3.2 公尺變成 0.14 公尺命中。
-    (2) Renderer 靜默凍結：只鎖第一個 UDP 來源，上游重啟後畫面凍住，但檔案時間戳照常更新；900 張訓練圖只有 33 張不同，detector 重訓三次失敗。
-    (3) 物理碰撞體與畫面目標尺寸不同，三種判定互相矛盾。
-    (4) 同一份 ENU 真值要轉成兩種 renderer 的座標系與單位。
-  </aside>
-</section>
-
-<section class="slide" data-chapter="05 · Hybrid Simulation Challenges">
-  <div class="kicker">05 · Resolution</div>
-  <h2>Single Source of Truth</h2>
-  <div class="body row">
-<pre class="diagram" style="flex:.8">     OpenUSD Stage  (Authoring)
-              │
-        Runtime Scene
-              │
-       ┌──────┴──────┐
-       ▼             ▼
-  <span class="c-physics">Physics World</span>    <span class="c-render">GPU Scene</span>
-       │             │
-  <span class="c-state">Simulation</span>      <span class="c-render">Renderer</span>
-  (authoritative)  (consumes state)</pre>
-    <div class="col">
-      <div class="card"><h3>One asset → collision and visual</h3><p class="small" style="margin:0">Asset correspondence is removed by construction, not by synchronization.</p></div>
-      <div class="card"><h3>Physics owns the state</h3><p class="small" style="margin:0">The renderer consumes snapshots and never advances physics.</p></div>
-      <div class="card"><h3>Explicit simulation clock</h3><p class="small" style="margin:0">Physics time is never derived from render frames.</p></div>
-      <div class="card"><h3>Images travel with their pose</h3><p class="small" style="margin:0">Every observation carries the state that produced it.</p></div>
-    </div>
-  </div>
-  <aside class="notes">
-    自建引擎：所有東西源自同一份場景描述（OpenUSD）→ Runtime Scene → 分別產生物理世界與 GPU 場景。
-    四條原則：同一份資產同時產生 collision 與 visual；物理擁有權威狀態；明確的模擬時鐘；影像與產生它的姿態一起傳遞。
-    第一條原則：模擬資產必須同時有視覺與物理兩種表示。[R5] RoboVerse 的 MetaSim 是同樣的跨模擬器抽象思路。
+    右邊是在本 repo 用 Husky 重現的同類問題，不是原專案畫面。右上：物理世界（MuJoCo），車道上什麼都沒有。右下：Unreal 把交通桶畫在車道上，物理端在那個位置沒有碰撞體，車直接穿過。
   </aside>
 </section>
 
 <!-- ================================================================ CH6 -->
 <section class="slide" data-chapter="06 · Conclusion">
   <div class="kicker">06 · Conclusion &amp; Discussion</div>
-  <h2>Four engineering principles</h2>
+  <h2>Building a custom simulator? Six principles</h2>
   <div class="body col">
     <table>
-      <tr><th>Principle</th><th>Description</th><th>Seen in</th></tr>
-      <tr><td>Separation of Concerns</td><td>Physics and rendering have different responsibilities</td><td class="c-muted">Ch 1 · 3</td></tr>
-      <tr><td>Replaceable Backends</td><td>Abstract interfaces make simulators swappable</td><td class="c-muted">Ch 3 demos</td></tr>
-      <tr><td>Single Source of Truth</td><td>Keep the world state consistent across engines</td><td class="c-muted">Ch 5</td></tr>
-      <tr><td>Simulation Fidelity</td><td>Physics, visual and temporal accuracy are validated separately</td><td class="c-muted">Ch 2 · 4</td></tr>
+      <tr><th>Principle</th><th>What to do</th></tr>
+      <tr><td>Separation of Concerns</td><td>Let <span class="c-physics">physics</span> own the state; the <span class="c-render">renderer</span> only reads snapshots and never advances it</td></tr>
+      <tr><td>Replaceable Backends</td><td>Define the pose contract first (names, frames, units, timestamps), so either engine can be swapped</td></tr>
+      <tr><td>Headless by Default</td><td>Make rendering optional: training and CI run physics only; render just the cameras you need</td></tr>
+      <tr><td>Simulation Clock Leads</td><td>Step physics with a fixed Δt; when the machine is slow, lower RTF instead of enlarging Δt</td></tr>
+      <tr><td>Single Source of Truth</td><td>Generate collision and visual geometry from one scene definition; never author them twice</td></tr>
+      <tr><td style="white-space:nowrap">Validate Fidelity Separately</td><td>Test physics, visuals and timing on their own, with real-robot data where you can</td></tr>
     </table>
-    <div class="card" style="margin-top:auto">
-      <h3>Discussion</h3>
-      <p class="small" style="margin:0">Where does your simulator's state authority live? · Would you pick an integrated platform or a hybrid one for your next project? · How do you validate physics without a real robot?</p>
-    </div>
   </div>
   <aside class="notes">
-    四個工程觀念，各自對應前面的章節。
-    討論題：你的模擬器裡權威狀態在哪裡？下一個專案選整合式平台還是 hybrid？沒有實機時怎麼驗證物理？
+    自己組 hybrid 或自寫模擬器時要守的六條原則，每條都對應今天看過的 demo 或踩過的坑。
+    ① 分工：物理擁有狀態，渲染器只讀快照、不推進物理。這樣能用錄好的姿態離線重播，單獨檢查鏡頭與光線。
+    ② 後端可替換：先定 pose 合約（物件名稱、座標系、單位、時間戳），再寫引擎端。本 repo 的 MuJoCo、DART、PhysX 都能接 Bevy、Unreal、RTX。
+    ③ Headless：渲染是可選的。訓練、CI、批次驗證只跑物理，不開視窗、不佔 GPU，省下大部分效能；需要影像時只渲染用得到的相機。本 repo 的 MuJoCo --no-render、Isaac --headless 都是這樣跑。
+    ④ 模擬時鐘優先：物理固定 Δt。CPU 不夠時讓 RTF 下降（慢動作），渲染慢時掉幀，不要放大 Δt 追真實時間。
+    ⑤ 單一真實來源：碰撞體和視覺模型由同一份場景定義產生。原專案 Unreal 地形沒有 Gazebo 碰撞，車浮起或穿過石頭。
+    ⑥ 分開驗證保真度：物理看落點與搬運中的傾斜，視覺看相機畫面，時間看 RTF 與 stale action。Gazebo 換成平行夾爪墊前後都通過 10 mm 放置容許誤差，但最大傾斜從約 46° 降到約 1°：只量落點會漏掉搬運中的擺動。能拿到實機數據就做 system identification。
   </aside>
 </section>
 
@@ -907,22 +837,77 @@ math { font-size: 1.15em; }
 </div>
 </div>
 <div id="notes-overlay"></div>
+<nav id="touch-nav" aria-label="Slide navigation">
+  <button id="touch-prev" type="button">‹ Prev</button>
+  <button id="touch-next" type="button">Next ›</button>
+  <a id="touch-notes" href="?notes" aria-label="Speaker notes">Notes</a>
+</nav>
+<main id="notes-reader" lang="zh-Hant" hidden>
+  <header>
+    <span id="notes-status" role="status">正在連線…</span>
+    <button id="notes-follow" type="button" hidden>跟隨講者</button>
+    <a id="notes-back" href="?">投影片</a>
+  </header>
+  <p id="notes-position"></p>
+  <h2 id="notes-title" lang="en"></h2>
+  <div id="notes-text"></div>
+</main>
 
 <script>
 "use strict";
 // ---------------------------------------------------------------- deck navigation
+const params = new URLSearchParams(location.search);
+const notesMode = params.has("notes");
+const presenterMode = params.has("present");
+const stateUrl = "./slide-state";
+const viewport = document.getElementById("viewport");
 const deck = document.getElementById("deck");
 const slides = Array.from(deck.querySelectorAll("section.slide"));
+const touchPrev = document.getElementById("touch-prev");
+const touchNext = document.getElementById("touch-next");
+const touchNotes = document.getElementById("touch-notes");
 let cur = 0;
 let presenter = null;
+let published = Promise.resolve();
 const startTime = Date.now();
 
 function fit() {
-  const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+  const s = Math.min(viewport.clientWidth / 1600, viewport.clientHeight / 900);
   deck.style.transform = `scale(${s})`;
 }
-window.addEventListener("resize", fit);
-fit();
+
+function slideTitle(slide) {
+  return slide.querySelector("h2, h1")?.textContent.trim() || "";
+}
+
+function slideNotes(slide) {
+  return slide.querySelector("aside.notes")?.textContent.trim().replace(/\n\s+/g, "\n") || "";
+}
+
+function onSwipe(changeSlide) {
+  let start;
+  document.addEventListener("touchstart", e => {
+    start = undefined;
+    if (e.touches.length !== 1 || e.target.closest("a, button, input, select, textarea, label, video[controls]")) return;
+    start = e.touches[0];
+  }, { passive: true });
+  document.addEventListener("touchcancel", () => { start = undefined; });
+  document.addEventListener("touchend", e => {
+    if (!start) return;
+    const end = e.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+    start = undefined;
+    if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.5)) changeSlide(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+function publishSlide(number) {
+  published = published.then(async () => {
+    const response = await fetch(stateUrl, { method: "PUT", body: String(number) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  }).catch(error => console.warn("Could not sync speaker notes", error));
+}
 
 function loadMedia(slide) {
   slide.querySelectorAll("[data-src]").forEach(el => {
@@ -957,12 +942,19 @@ function show(i) {
   document.getElementById("f-num").textContent = `${i + 1} / ${slides.length}`;
   document.getElementById("progress").style.width = `${(i + 1) / slides.length * 100}%`;
   if (location.hash !== `#${i + 1}`) history.replaceState(null, "", `#${i + 1}`);
-  const notes = s.querySelector("aside.notes");
-  document.getElementById("notes-overlay").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
+  document.getElementById("notes-overlay").textContent = slideNotes(s);
+  touchPrev.disabled = i === 0;
+  touchNext.disabled = i === slides.length - 1;
+  touchNotes.href = `?notes#${i + 1}`;
   updatePresenter();
+  if (presenterMode) publishSlide(i + 1);
 }
 
+touchPrev.addEventListener("click", () => show(cur - 1));
+touchNext.addEventListener("click", () => show(cur + 1));
+
 document.addEventListener("keydown", e => {
+  if (notesMode || (e.key === " " && e.target.closest("#touch-nav"))) return;
   if (e.target.matches("input, select, textarea")) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1003,11 +995,9 @@ function updatePresenter() {
   if (!presenter || presenter.closed) return;
   const d = presenter.document;
   const s = slides[cur];
-  const notes = s.querySelector("aside.notes");
-  const title = el => (el && (el.querySelector("h2, h1")?.textContent || "")).trim();
   d.getElementById("h").textContent = `${cur + 1} / ${slides.length} · ${s.dataset.chapter || ""}`;
-  d.getElementById("n").textContent = notes ? notes.textContent.trim().replace(/\n\s+/g, "\n") : "";
-  d.getElementById("next").textContent = slides[cur + 1] ? `Next: ${title(slides[cur + 1])}` : "End";
+  d.getElementById("n").textContent = slideNotes(s);
+  d.getElementById("next").textContent = slides[cur + 1] ? `Next: ${slideTitle(slides[cur + 1])}` : "End";
 }
 setInterval(() => {
   if (!presenter || presenter.closed) return;
@@ -1015,6 +1005,67 @@ setInterval(() => {
   presenter.document.getElementById("t").textContent =
     `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }, 500);
+
+// ---------------------------------------------------------------- phone notes
+function openNotes(initial) {
+  document.documentElement.classList.add("reading-notes");
+  document.getElementById("notes-reader").hidden = false;
+  const status = document.getElementById("notes-status");
+  const followButton = document.getElementById("notes-follow");
+  let currentNumber;
+  let following = true;
+
+  function display(number) {
+    if (number === currentNumber) return;
+    currentNumber = number;
+    const slide = slides[number - 1];
+    document.getElementById("notes-position").textContent = `${number} / ${slides.length}`;
+    document.getElementById("notes-title").textContent = slideTitle(slide);
+    document.getElementById("notes-text").textContent = slideNotes(slide);
+    document.getElementById("notes-back").href = `?#${number}`;
+    window.scrollTo(0, 0);
+  }
+
+  async function follow() {
+    let message;
+    try {
+      const response = await fetch(stateUrl, { cache: "no-store" });
+      const number = Number(await response.text());
+      if (!response.ok || !Number.isInteger(number) || number < 1 || number > slides.length) {
+        throw new Error("Invalid slide state");
+      }
+      if (following) display(number);
+      message = "跟隨講者";
+    } catch {
+      message = "等待投影片連線…";
+    }
+    if (following && status.textContent !== message) status.textContent = message;
+    setTimeout(follow, 500);
+  }
+
+  onSwipe(delta => {
+    const number = currentNumber + delta;
+    if (number < 1 || number > slides.length) return;
+    following = false;
+    status.textContent = "手動閱覽";
+    followButton.hidden = false;
+    display(number);
+  });
+  function resumeFollowing() {
+    following = true;
+    status.textContent = "正在連線…";
+    followButton.hidden = true;
+  }
+
+  followButton.addEventListener("click", resumeFollowing);
+  followButton.addEventListener("pointerup", e => {
+    if (e.pointerType === "touch" && followButton.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+      resumeFollowing();
+    }
+  });
+  display(slides[initial - 1] ? initial : 1);
+  follow();
+}
 
 // ---------------------------------------------------------------- shared drawing helpers
 function arrow(ctx, x0, y0, x1, y1, color) {
@@ -1444,6 +1495,8 @@ demos.loop = (() => {
   const ca = document.getElementById("loop-a"), cb = document.getElementById("loop-b");
   let wA = null, wP = null, wR = null, work = 0, playing = true, raf = 0, failed = "";
   let A = null, B = null;
+  let wallAcc = 0, wallFrom = null;   // wall-clock time the demo has been playing (ms)
+  const wallMs = () => wallAcc + (wallFrom === null ? 0 : performance.now() - wallFrom);
 
   function fresh() { return { frame: null, frames: 0, lastWin: null, stats: { sps: 0, fps: 0, rtf: 0 }, phys: null }; }
   function makeWorker(mode) {
@@ -1469,6 +1522,7 @@ demos.loop = (() => {
       wA = makeWorker("coupled"); wP = makeWorker("physics"); wR = makeWorker("render");
     } catch (err) { failed = "Web Workers unavailable here — serve the deck over http."; draw(); return; }
     renderBusy = false; pending = null;
+    wallAcc = 0; wallFrom = playing ? performance.now() : null;
     wA.onmessage = e => { A.frame = e.data; A.frames++; };
     wP.onmessage = e => {
       B.phys = e.data;
@@ -1499,6 +1553,7 @@ demos.loop = (() => {
     if (B && B.phys) windowStats(B, now, B.phys.t, B.phys.steps);
     if (A && A.frame) windowStats(A, now, A.frame.t, A.frame.steps);
     draw();
+    q("wall").textContent = (wallMs() / 1000).toFixed(2) + " s";
     raf = requestAnimationFrame(loop);
   }
 
@@ -1525,7 +1580,7 @@ demos.loop = (() => {
       ["RTF", s.rtf.toFixed(2), s.rtf < 0.9 ? CSS("--warn") : CSS("--state")],
     ];
     items.forEach(([k, v, col], i) => {
-      const x = 18 + i * (W - 36) / 4;
+      const x = 18 + i * (W - 36) / items.length;
       ctx.fillStyle = "#4C566A"; ctx.font = "16px system-ui"; ctx.fillText(k, x, 98);
       ctx.fillStyle = col; ctx.font = "700 30px ui-monospace, monospace"; ctx.fillText(v, x, 132);
     });
@@ -1543,6 +1598,7 @@ demos.loop = (() => {
   });
   q("play").addEventListener("click", e => {
     playing = !playing; e.target.textContent = playing ? "Pause" : "Play";
+    if (playing) wallFrom = performance.now(); else if (wallFrom !== null) { wallAcc += performance.now() - wallFrom; wallFrom = null; }
     if (!wA) return;
     if (playing) run(); else { wA.postMessage({ cmd: "pause" }); wP.postMessage({ cmd: "pause" }); }
   });
@@ -1552,12 +1608,21 @@ demos.loop = (() => {
 })();
 
 // ---------------------------------------------------------------- boot
-window.addEventListener("hashchange", () => {
-  const n = parseInt(location.hash.slice(1), 10);
-  if (Number.isFinite(n) && n - 1 !== cur) show(n - 1);
-});
 const initial = parseInt((location.hash || "#1").slice(1), 10);
-show(Number.isFinite(initial) ? initial - 1 : 0);
+if (notesMode) {
+  openNotes(initial);
+} else {
+  onSwipe(delta => {
+    if (slides[cur + delta]) show(cur + delta);
+  });
+  window.addEventListener("resize", fit);
+  fit();
+  window.addEventListener("hashchange", () => {
+    const n = parseInt(location.hash.slice(1), 10);
+    if (Number.isFinite(n) && n - 1 !== cur) show(n - 1);
+  });
+  show(Number.isFinite(initial) ? initial - 1 : 0);
+}
 </script>
 </body>
 </html>

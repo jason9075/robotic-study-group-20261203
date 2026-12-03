@@ -29,6 +29,8 @@ pub struct DressingYaml {
     pub table_visual: TableVisualYaml,
     pub cube_material: CubeMaterialYaml,
     pub camera: CameraYaml,
+    #[serde(default)]
+    pub gripper_camera: Option<GripperCameraYaml>,
 }
 #[derive(Deserialize, Clone, Debug)]
 pub struct PropYaml {
@@ -78,6 +80,18 @@ pub struct CubeMaterialYaml {
     pub clearcoat: f32,
     pub texture: TextureRef,
 }
+/// SPEC `dressing.gripper_camera`: a camera fixed in a URDF link frame.
+#[derive(Deserialize, Clone, Debug)]
+pub struct GripperCameraYaml {
+    pub link: String,
+    pub resolution: [u32; 2],
+    pub hfov_deg: f32,
+    pub position: [f32; 3],
+    pub forward: [f32; 3],
+    pub up: [f32; 3],
+    pub near: f32,
+    pub far: f32,
+}
 #[derive(Deserialize, Clone, Debug)]
 pub struct CameraYaml {
     pub resolution: [u32; 2],
@@ -90,9 +104,18 @@ pub struct CameraYaml {
 impl CameraYaml {
     /// Bevy's PerspectiveProjection takes the VERTICAL fov: 2 atan(tan(hfov/2) * h / w) = 43.0 deg.
     pub fn vfov_rad(&self) -> f32 {
-        let (w, h) = (self.resolution[0] as f32, self.resolution[1] as f32);
-        2.0 * ((self.hfov_deg.to_radians() / 2.0).tan() * h / w).atan()
+        vfov_rad(self.resolution, self.hfov_deg)
     }
+}
+impl GripperCameraYaml {
+    pub fn vfov_rad(&self) -> f32 {
+        vfov_rad(self.resolution, self.hfov_deg)
+    }
+}
+/// vertical fov (rad) of a pinhole camera from its horizontal fov (deg) and image size
+pub fn vfov_rad(resolution: [u32; 2], hfov_deg: f32) -> f32 {
+    let (w, h) = (resolution[0] as f32, resolution[1] as f32);
+    2.0 * ((hfov_deg.to_radians() / 2.0).tan() * h / w).atan()
 }
 
 #[derive(Deserialize)]

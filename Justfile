@@ -63,6 +63,11 @@ slides port="8123":
     @echo "deck: http://127.0.0.1:{{port}}/  (file://{{justfile_directory()}}/slides/index.html also works)"
     python3 -m http.server {{port}} --bind 127.0.0.1 -d slides
 
+# serve the deck and synced speaker notes on the local network
+dev port="8123":
+    -slides/collect_media.sh
+    python3 slides/serve.py {{port}}
+
 # --- whole project -------------------------------------------------------------
 
 # one-time environment setup for the demos that have a setup step

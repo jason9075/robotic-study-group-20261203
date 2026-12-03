@@ -24,6 +24,7 @@ from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
 
 TAG = "[05-isaac]"
 REAL_CAM = "/World/real_cam"
+GRIPPER_CAM_NAME = "gripper_cam"  # child of the gripper link prim (see define_gripper_camera)
 HAPERTURE_MM = 20.955          # USD camera horizontal aperture; focal length is derived from the HFOV
 # Light calibration (RTX units per scene.yaml unit) at the fixed exposure run.py sets (ACES, film ISO
 # 200 -- a webcam whose auto exposure has settled). Tuned by eye on real_cam.png / real_cam_pt.png so
@@ -63,6 +64,41 @@ def define_real_camera(stage, scene: dict) -> str:
     view = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*s["position"]), Gf.Vec3d(*s["look_at"]), Gf.Vec3d(0, 0, 1))
     UsdGeom.Xformable(cam).AddTransformOp().Set(view.GetInverse())
     return REAL_CAM
+
+
+# camera "gripper" (rides on a URDF link)
+def gripper_cam_spec(scene: dict) -> dict:
+    cam = scene.get("dressing", {}).get("gripper_camera", {})
+    w, h = cam.get("resolution", [640, 480])
+    hfov = math.radians(cam.get("hfov_deg", 86.0))
+    return {"link": cam.get("link", "gripper_link"), "width": int(w), "height": int(h),
+            "focal_mm": (HAPERTURE_MM / 2.0) / math.tan(hfov / 2.0), "haperture_mm": HAPERTURE_MM,
+            "vaperture_mm": HAPERTURE_MM * h / w,
+            "position": cam.get("position", [-0.008, 0.055, 0.0]),
+            "forward": cam.get("forward", [0.0, -0.35, -1.0]), "up": cam.get("up", [0.0, 1.0, 0.0]),
+            "near": cam.get("near", 0.01), "far": cam.get("far", 20.0)}
+
+
+def define_gripper_camera(stage, scene: dict, link_path: str) -> str:
+    """Pinhole camera "gripper" as a child of the link prim (= URDF link frame), so it moves with the
+    rigid body. A USD camera looks along its -Z with +Y up."""
+    s = gripper_cam_spec(scene)
+    path = f"{link_path}/{GRIPPER_CAM_NAME}"
+    cam = UsdGeom.Camera.Define(stage, path)
+    cam.CreateFocalLengthAttr(s["focal_mm"])
+    cam.CreateHorizontalApertureAttr(s["haperture_mm"])
+    cam.CreateVerticalApertureAttr(s["vaperture_mm"])
+    cam.CreateClippingRangeAttr(Gf.Vec2f(s["near"], s["far"]))
+    cam.CreateProjectionAttr(UsdGeom.Tokens.perspective)
+    f = np.array(s["forward"], float)
+    f /= np.linalg.norm(f)
+    u = np.array(s["up"], float)
+    u -= f * (u @ f)
+    u /= np.linalg.norm(u)
+    x = np.cross(f, u)                      # camera +X (image right) = forward x up
+    m = Gf.Matrix4d(*x, 0.0, *u, 0.0, *(-f), 0.0, *s["position"], 1.0)   # rows: X, Y, Z, translation
+    UsdGeom.Xformable(cam).AddTransformOp().Set(m)
+    return path
 
 
 # ------------------------------------------------------------------------------------------------

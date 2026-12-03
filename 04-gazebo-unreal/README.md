@@ -47,6 +47,7 @@ just run physics-only closeup
 just run real                    # the shared "real" webcam viewpoint (1280x720, HFOV 70 deg); words go in any order
 just run render-only real bare   # dressing=bare: the plain stage (grey table, template sky, debug-red cube)
 just run real hud=off            # no overlay text: a clean "photo"
+just run gripper                 # the camera on the gripper (640x480, HFOV 86 deg; rides on gripper_link)
 just sim2real-shots              # dressed stills + matched run.csv -> out/04-gazebo-unreal/sim2real/ (~8 min, GPU)
 just verify matched              # windowless verification: Unreal -RenderOffscreen + one Gazebo run, screenshots + run.csv
 just verify-all                  # three modes × (5 overview + 2 closeup shots) + summary.json, ~5 minutes

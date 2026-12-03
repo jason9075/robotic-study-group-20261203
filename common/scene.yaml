@@ -204,3 +204,19 @@ dressing:
     near: 0.05
     far: 20.0
     exposure: auto                   # physical: f/2.0, 1/60 s, ISO ~200 under ~500 lux office light
+
+  # The "gripper camera": a small wide-angle USB board camera that rides on the gripper, looking
+  # down past the moving jaw at the fingertips. The URDF has no camera mount, so the pose was chosen
+  # by eye. It sits in the `link` frame (URDF link frame, the same pose link-pose-v1 sends):
+  # `position` in metres, the optical axis along `forward`, image up along `up` (orthogonalised
+  # against `forward`). Pinhole, no distortion. Every renderer offers it as camera "gripper".
+  gripper_camera:
+    name: gripper
+    link: gripper_link
+    resolution: [640, 480]
+    hfov_deg: 86.0                 # vertical = 2*atan(tan(hfov/2)*480/640) = 70.0 deg
+    position: [-0.008, 0.055, 0.0] # m, link frame: just outside the moving jaw's side of the wrist
+    forward: [0.0, -0.35, -1.0]    # link -z runs along the fingers towards the grasp point
+    up: [0.0, 1.0, 0.0]
+    near: 0.01
+    far: 20.0

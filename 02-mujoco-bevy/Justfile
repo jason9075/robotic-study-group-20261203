@@ -127,6 +127,10 @@ shots-sim2real t="8.0":
 video-real fps="30":
     just video {{fps}} real sim2real/real_cam --no-overlay --dressing sim2real
 
+# headless: the same run through the camera on the gripper (common/scene.yaml dressing.gripper_camera) -> out/02-mujoco-bevy/sim2real/gripper_cam.mp4
+video-gripper fps="30":
+    just video {{fps}} gripper sim2real/gripper_cam --no-overlay --dressing sim2real --size 640x480
+
 # headless: one dressed frame per render-pipeline stage (slides) -> out/02-mujoco-bevy/stages/<stage>.jpg
 stages t="8.0":
     #!/usr/bin/env bash

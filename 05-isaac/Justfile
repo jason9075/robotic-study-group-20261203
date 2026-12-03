@@ -34,6 +34,11 @@ sim2real spp="512": model props-usd
     {{py}} run.py --headless --dressing sim2real --out {{out}}/sim2real --frames-cam real --still-t 8.1 --pt-spp {{spp}}
     @if [ -f {{out}}/run.csv ]; then cmp -s {{out}}/run.csv {{out}}/sim2real/run.csv && echo "run.csv: sim2real == bare (byte-identical)" || echo "run.csv: sim2real DIFFERS from {{out}}/run.csv (was the bare run made with other flags?)"; fi
 
+# headless sim2real run through the camera on the gripper (common/scene.yaml dressing.gripper_camera)
+# -> out/05-isaac/sim2real_gripper/so101_pick.mp4
+sim2real-gripper: model props-usd
+    {{py}} run.py --headless --dressing sim2real --out {{out}}/sim2real_gripper --frames-cam gripper
+
 # headless, bare scene (no props/HDRI), the pre-sim2real look
 bare *flags: model
     {{py}} run.py --headless --dressing bare {{flags}}

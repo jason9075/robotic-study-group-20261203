@@ -1,6 +1,7 @@
 #include "ArmRenderBridge.h"
 
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -139,6 +140,10 @@ void AArmRenderBridge::BeginPlay()
     }
     ApplyDressing();  // before BindSceneObjects: physics-only may still delete the (re-dressed) cube
     BindSceneObjects();
+    if (CameraTag == TEXT("gripper"))
+    {
+        SpawnGripperCamera();
+    }
 
     FString Error;
     if (!Receiver.Open(PosePort, Error))
@@ -324,10 +329,8 @@ void AArmRenderBridge::ApplyDressing()
     }
 }
 
-void AArmRenderBridge::BindSceneObjects()
+TSharedPtr<FJsonObject> AArmRenderBridge::LoadSceneJson() const
 {
-    // Objects are matched by actor tag "linkpose:<name>". What the level contains is the
-    // renderer's own scene; the scene mode decides what happens to the cube.
     TSharedPtr<FJsonObject> Scene;
     const FString ScenePath = SceneJsonPath.IsEmpty() ? FPaths::ProjectDir() / TEXT("Robot/scene.json") : SceneJsonPath;
     FString SceneText;
@@ -335,6 +338,78 @@ void AArmRenderBridge::BindSceneObjects()
     {
         FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(SceneText), Scene);
     }
+    return Scene;
+}
+
+void AArmRenderBridge::SpawnGripperCamera()
+{
+    // SPEC `dressing.gripper_camera`: a camera fixed in a URDF link frame. Defaults mirror the SPEC in
+    // case scene.json predates it. The camera is a child of the link component, so it rides on the
+    // packet poses like the link's meshes do.
+    FString Link = TEXT("gripper_link");
+    FVector Pos(-0.008, 0.055, 0.0), Fwd(0.0, -0.35, -1.0), Up(0.0, 1.0, 0.0);
+    double HfovDeg = 86.0;
+    const TSharedPtr<FJsonObject> Scene = LoadSceneJson();
+    const TSharedPtr<FJsonObject>* Dressing = nullptr;
+    const TSharedPtr<FJsonObject>* Cam = nullptr;
+    if (Scene.IsValid() && Scene->TryGetObjectField(TEXT("dressing"), Dressing) &&
+        (*Dressing)->TryGetObjectField(TEXT("gripper_camera"), Cam))
+    {
+        auto Vec = [&](const TCHAR* Key, FVector& Out) {
+            const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+            if ((*Cam)->TryGetArrayField(Key, A) && A->Num() == 3)
+            {
+                Out = FVector((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber());
+            }
+        };
+        (*Cam)->TryGetStringField(TEXT("link"), Link);
+        (*Cam)->TryGetNumberField(TEXT("hfov_deg"), HfovDeg);
+        Vec(TEXT("position"), Pos);
+        Vec(TEXT("forward"), Fwd);
+        Vec(TEXT("up"), Up);
+    }
+    else
+    {
+        UE_LOG(LogArmRender, Warning, TEXT("scene.json has no dressing.gripper_camera; using the SPEC defaults"));
+    }
+    TObjectPtr<USceneComponent>* LinkComp = LinkComponents.Find(Link);
+    if (LinkComp == nullptr)
+    {
+        UE_LOG(LogArmRender, Error, TEXT("gripper camera: link '%s' is not in the URDF"), *Link);
+        return;
+    }
+    // Camera frame in the (right-handed) link frame: x = optical axis, z = image up, y = z x x.
+    // An Unreal camera looks along its +X with +Z up, and ToUnreal maps right-handed frames 1:1.
+    const FVector X = Fwd.GetSafeNormal();
+    const FVector Z = (Up - X * FVector::DotProduct(Up, X)).GetSafeNormal();
+    const FVector Y = FVector::CrossProduct(Z, X);
+    const FQuat RotRH(FMatrix(X, Y, Z, FVector::ZeroVector));
+    ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FTransform::Identity);
+    if (Camera == nullptr)
+    {
+        UE_LOG(LogArmRender, Error, TEXT("gripper camera: spawn failed"));
+        return;
+    }
+    Camera->Tags.Add(FName(TEXT("gripper")));
+    Camera->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+    Camera->AttachToComponent(*LinkComp, FAttachmentTransformRules::KeepRelativeTransform);
+    Camera->SetActorRelativeTransform(SimArm::ToUnreal(Pos, RotRH));
+    // Unreal's near plane is global (default 10 cm) and would cut away the jaws and a held cube, all
+    // closer than that; the SPEC near plane is 1 cm. Only runs with this camera change it.
+    GNearClippingPlane = 1.0f;
+    UCameraComponent* Lens = Camera->GetCameraComponent();
+    Lens->SetFieldOfView(static_cast<float>(HfovDeg));  // horizontal, like the SPEC number
+    Lens->SetConstraintAspectRatio(false);
+    UE_LOG(LogArmRender, Display, TEXT("gripper camera on %s at (%.3f, %.3f, %.3f) m, hfov %.1f deg"), *Link, Pos.X, Pos.Y,
+        Pos.Z, HfovDeg);
+}
+
+void AArmRenderBridge::BindSceneObjects()
+{
+    // Objects are matched by actor tag "linkpose:<name>". What the level contains is the
+    // renderer's own scene; the scene mode decides what happens to the cube.
+    const TSharedPtr<FJsonObject> Scene = LoadSceneJson();
+    const FString ScenePath = SceneJsonPath.IsEmpty() ? FPaths::ProjectDir() / TEXT("Robot/scene.json") : SceneJsonPath;
     FString CubeName = TEXT("cube");
     FVector CubeStartP(0.20, 0.10, 0.015);
     FQuat CubeStartQ = FQuat::Identity;

@@ -61,11 +61,11 @@ just run            # renderer only, waits for any source to send packets (use j
 just verify         # headless verification: runs replay and live once each, overview + closeup cameras, offscreen screenshots
 ```
 
-Window controls: left-drag to rotate, right-drag to pan, scroll wheel to zoom, `O` auto-orbit, `R` reset to default view, `C` close-up, `V` real webcam view, `H` overlay on/off,
+Window controls: left-drag to rotate, right-drag to pan, scroll wheel to zoom, `O` auto-orbit, `R` reset to default view, `C` close-up, `V` real webcam view, `G` gripper camera, `H` overlay on/off,
 `P`/`F12` screenshot (saved to `out/02-mujoco-bevy/manual_*.png`), `Esc` quit.
 
 Renderer arguments (`just run --help`): `--listen HOST:PORT`, `--offscreen` (no window, renders to an image),
-`--size WxH`, `--camera overview|closeup|jitter|real`, `--dressing sim2real|bare`, `--no-overlay`, `--auto-orbit`, `--shot-at t1,t2,...` (take a screenshot when the stream's sim_time
+`--size WxH`, `--camera overview|closeup|jitter|real|gripper`, `--dressing sim2real|bare`, `--no-overlay`, `--auto-orbit`, `--shot-at t1,t2,...` (take a screenshot when the stream's sim_time
 crosses these time points), `--exit-when-done`, `--timeout S`, `--out DIR`.
 
 ## Sim2real dressing
@@ -75,19 +75,21 @@ When the props are downloaded (`just props` at the repo root, which fills the gi
 like a webcam photo of a real desk. That means 8 YCB / Poly Haven tabletop props (glTF), the
 `university_workshop` HDRI as a skybox and image-based light, an oak-veneer desk top, a
 red-painted wooden cube, SSAO, contact shadows and TAA, and the shared `real` camera (a C920-class
-webcam: 1280x720, 70 deg horizontal FOV). It is **visual only**: the props are not in any packet and
+webcam: 1280x720, 70 deg horizontal FOV), plus the `gripper` camera that rides on `gripper_link`
+(640x480, 86 deg horizontal FOV). It is **visual only**: the props are not in any packet and
 sit outside the arm's reach, and the physics and `run.csv` are untouched.
 
 ```bash
 just shots-sim2real   # -> out/02-mujoco-bevy/sim2real/{real_cam,overview,closeup,real_cam_bare,bare_vs_sim2real}.png
 just stages           # -> out/02-mujoco-bevy/stages/{wireframe,mesh,color,lighting,tonemap}.jpg: one frame per render-pipeline stage (--stage)
 just video-real       # -> out/02-mujoco-bevy/sim2real/real_cam.mp4 (15 s, live MuJoCo, real camera, no overlay)
+just video-gripper    # -> out/02-mujoco-bevy/sim2real/gripper_cam.mp4 (same run through the gripper camera, 640x480)
 just replay --camera real --no-overlay   # window in the webcam view
 just live --dressing bare                # the original undressed look
 ```
 
 `--dressing sim2real|bare` (default: sim2real if `assets/props/` exists), `--camera real`, and
-`--no-overlay`. Keys: `V` toggles the real webcam view, `H` toggles the overlay. Without the
+`--no-overlay`. Keys: `V` toggles the real webcam view, `G` the gripper camera, `H` toggles the overlay. Without the
 assets the renderer prints one line (`dressing: assets/props missing (run 'just props'); using the
 bare scene`) and runs exactly as before. Details and measurements: `docs/02-mujoco-bevy.md`
 section 10.
