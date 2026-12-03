@@ -139,11 +139,19 @@ cx = 640, cy = 360), at `position` looking at `look_at` with world +Z up, near 0
 Every renderer that implements dressing offers it as camera `real` so the three renders are
 directly comparable frame by frame.
 
+**Gripper camera** (`dressing.gripper_camera`, name `gripper`). A small wide-angle board camera
+fixed in a URDF link frame (`link`, default `gripper_link`), so it moves with the packet pose of
+that link: pinhole, 640 x 480, horizontal FOV 86 deg (vertical 70.0 deg), at `position` (link
+frame, m) with the optical axis along `forward` and image up along `up` (orthogonalised against
+`forward`), near 0.01 m, far 20 m. The URDF has no camera mount; the pose looks down past the
+moving jaw at the fingertips. Every renderer that implements dressing offers it as camera
+`gripper`. Unreal's near plane is global (default 10 cm), so 04 lowers it to 1 cm in gripper runs.
+
 **Fallback (mandatory).** Dressing is optional. A renderer must start and run normally when
 `assets/props/` (or any single file) is missing: it skips what is missing — props not drawn, plain
 `roughness`/`base_color_srgb` instead of textures, its previous lighting instead of the HDRI — and
 prints exactly one line, e.g. `dressing: assets/props missing (run 'just props'); using the bare
-scene`. The `real` camera needs no assets and is always available.
+scene`. The `real` and `gripper` cameras need no assets and are always available.
 
 ## Progress
 
